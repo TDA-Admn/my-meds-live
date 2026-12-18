@@ -95,6 +95,7 @@ function render() {
   app.replaceChildren();
   if (!valid) { app.append(el("div", "empty", "This link is missing its code. Ask for the link again.")); return; }
   if (!data) { app.append(el("div", "empty", "No updates yet. This page updates by itself as soon as there's news.")); return; }
+  if (data.v === 0) { app.append(el("p", "hello", "Latest update")); app.append(el("h1", null, data.line)); app.append(el("p", "sub", "Updated " + ago(data.t))); app.append(el("p", "note", "Update the My Meds app to version 1.6 for the full view.")); return; }
   applyTheme(data.theme);
   const t = num(data.t, Date.now());
   const when = new Date(t);
@@ -157,7 +158,12 @@ function take(msg) {
     data = d;
     try { localStorage.setItem(KEY, msg.message); } catch (e) {}
     render();
-  } catch (e) { /* not ours */ }
+  } catch (e) {
+    // An older app version sent a plain line; show it as is.
+    if (data && data.v === 1) return;
+    data = { v: 0, t: (msg.time || 0) * 1000, line: (msg.title && msg.title.indexOf("Update") !== 0 ? msg.title : msg.message).slice(0, 200) };
+    render();
+  }
 }
 
 function setLive(on) {
