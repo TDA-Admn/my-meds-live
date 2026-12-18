@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#111314">
+<title>My Meds · Live</title>
+<style>
+  :root {
+    --bg:#111314; --surface:#1C1E1F; --alt:#282A2B; --border:#454748; --ink:#F0F2F2; --muted:#B2B6B7;
+    --primary:#B6BFC1; --onPrimary:#111314; --primarySoft:#33373A; --warn:#C6787F; --warnSoft:#331C1F;
+    --warnBorder:#A62C37; --success:#8FD9B0; --successSoft:#1E2E27;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: Roboto, "Segoe UI", system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; }
+  .bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 10px;
+    padding: calc(env(safe-area-inset-top) + 12px) 16px 12px; background: var(--bg); border-bottom: 1px solid var(--alt); }
+  .bar b { font-size: 16px; letter-spacing: .2px; }
+  .live { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+  .dot.on { background: var(--success); box-shadow: 0 0 0 0 var(--success); animation: pulse 2s infinite; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--success) 60%, transparent); }
+    100% { box-shadow: 0 0 0 10px transparent; } }
+  @media (prefers-reduced-motion: reduce) { .dot.on { animation: none; } }
+  main { max-width: 520px; margin: 0 auto; padding: 16px 16px calc(env(safe-area-inset-bottom) + 32px); }
+  .hello { color: var(--primary); font-weight: 700; font-size: 16px; margin: 4px 0 0; }
+  h1 { font-size: 26px; margin: 2px 0 4px; line-height: 1.2; }
+  .sub { color: var(--muted); font-size: 15px; margin: 0 0 16px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 16px; margin-bottom: 12px; }
+  .card h2 { font-size: 18px; margin: 0; display: flex; justify-content: space-between; align-items: baseline; }
+  .card h2 span { font-size: 15px; color: var(--muted); font-weight: 600; }
+  .track { height: 6px; border-radius: 4px; background: var(--alt); overflow: hidden; margin: 12px 0 4px; }
+  .fill { height: 100%; background: var(--primary); border-radius: 4px; transition: width .5s ease; }
+  .row { display: flex; align-items: center; gap: 10px; min-height: 48px; border-top: 1px solid var(--alt); }
+  .row:first-of-type { border-top: 0; }
+  .chip { font-size: 14px; font-weight: 600; padding: 4px 10px; border-radius: 20px; background: var(--primarySoft); color: var(--primary); white-space: nowrap; }
+  .state { margin-left: auto; font-size: 15px; font-weight: 600; }
+  .taken { color: var(--success); } .due { color: var(--warn); } .later { color: var(--muted); font-weight: 400; }
+  .done { background: var(--successSoft); color: var(--success); border-radius: 16px; padding: 18px 16px; text-align: center;
+    font-size: 20px; font-weight: 700; margin-bottom: 12px; }
+  .glasses { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; margin-top: 12px; }
+  .glass { height: 22px; border-radius: 6px; background: var(--alt); transition: background .4s ease; }
+  .glass.full { background: var(--primary); }
+  .note { color: var(--muted); font-size: 13px; text-align: center; margin-top: 20px; line-height: 1.5; }
+  .empty { text-align: center; padding: 48px 16px; color: var(--muted); font-size: 16px; line-height: 1.5; }
+  .stale { background: var(--warnSoft); border: 1px solid var(--warnBorder); color: var(--ink); border-radius: 12px; padding: 10px 14px; font-size: 14px; margin-bottom: 12px; }
+</style>
+</head>
+<body>
+<div class="bar"><b>My Meds</b><div class="live"><div class="dot" id="dot"></div><span id="status">Connecting…</span></div></div>
+<main id="app"><div class="empty">Loading…</div></main>
+<script>
+"use strict";
+// Viewer for the My Meds live link. The secret code after "#" names a private ntfy.sh topic;
+// the hash is never sent to this web server. Only counts and times are shown, never medicine names.
+const topic = (location.hash || "").slice(1);
+const app = document.getElementById("app");
+const dot = document.getElementById("dot");
+const statusEl = document.getElementById("status");
+const valid = /^mymeds-[a-z0-9]{20}$/.test(topic);
+const KEY = "mymeds-live:" + topic;
+let data = null;
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+function num(n, d) { n = Number(n); return Number.isFinite(n) && n >= 0 ? Math.round(n) : d; }
+function str(s) { return typeof s === "string" ? s.slice(0, 20) : ""; }
+
+function applyTheme(th) {
+  if (!th || typeof th !== "object") return;
+  for (const k of ["bg","surface","alt","border","ink","muted","primary","onPrimary","primarySoft","warn","warnSoft","warnBorder","success","successSoft"]) {
+    if (typeof th[k] === "string" && /^#[0-9A-Fa-f]{6}$/.test(th[k])) document.documentElement.style.setProperty("--" + k, th[k]);
+  }
+  if (/^#[0-9A-Fa-f]{6}$/.test(th.bg || "")) document.querySelector('meta[name="theme-color"]').content = th.bg;
+}
+
+function ago(t) {
+  const m = Math.floor((Date.now() - t) / 60000);
+  if (m < 1) return "just now";
+  if (m < 60) return m + " min ago";
+  const h = Math.floor(m / 60);
+  return h < 24 ? h + (h === 1 ? " hour ago" : " hours ago") : "over a day ago";
+}
+
+function render() {
+  app.replaceChildren();
+  if (!valid) { app.append(el("div", "empty", "This link is missing its code. Ask for the link again.")); return; }
+  if (!data) { app.append(el("div", "empty", "No updates yet. This page updates by itself as soon as there's news.")); return; }
+  applyTheme(data.theme);
+  const t = num(data.t, Date.now());
+  const when = new Date(t);
+  const h = new Date().getHours();
+  const name = str(data.name);
+  app.append(el("p", "hello", name ? name + "'s day" : "Today"));
+  app.append(el("h1", null, when.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })));
+  const sub = el("p", "sub", "Updated " + when.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) + " · " + ago(t));
+  sub.id = "ago";
+  app.append(sub);
+
+  const today = new Date(); const d = new Date(t);
+  if (today.toDateString() !== d.toDateString()) app.append(el("div", "stale", "This is the last update, from " + d.toLocaleDateString("en-US", { weekday: "long" }) + ". Today's will show up here as it comes."));
+
+  const doses = Array.isArray(data.doses) ? data.doses.slice(0, 30) : [];
+  const taken = doses.filter(x => x && x.state === "taken").length;
+  if (doses.length && taken === doses.length) app.append(el("div", "done", "All done for today ✓"));
+
+  const meds = el("div", "card");
+  const mh = el("h2", null, "Meds"); mh.append(el("span", null, doses.length ? taken + " of " + doses.length : "Nothing today"));
+  meds.append(mh);
+  if (doses.length) {
+    const tr = el("div", "track"); const f = el("div", "fill"); f.style.width = (100 * taken / doses.length) + "%"; tr.append(f); meds.append(tr);
+    for (const x of doses) {
+      const r = el("div", "row");
+      r.append(el("span", "chip", str(x.at)));
+      const s = x.state === "taken" ? "✓ Taken " + str(x.took) : x.state === "due" ? "Due now" : "Later";
+      r.append(el("span", "state " + (x.state === "taken" ? "taken" : x.state === "due" ? "due" : "later"), s));
+      meds.append(r);
+    }
+  }
+  app.append(meds);
+
+  if (Array.isArray(data.meals)) {
+    const eaten = num(data.meals[0], 0), total = Math.max(1, num(data.meals[1], 5));
+    const food = el("div", "card");
+    const fh = el("h2", null, "Meals"); fh.append(el("span", null, eaten + " of " + total)); food.append(fh);
+    const tr = el("div", "track"); const f = el("div", "fill"); f.style.width = Math.min(100, 100 * eaten / total) + "%"; tr.append(f); food.append(tr);
+    app.append(food);
+  }
+  if (Array.isArray(data.water)) {
+    const ml = num(data.water[0], 0), goal = Math.max(1, num(data.water[1], 3000)), step = Math.max(1, num(data.water[2], 250));
+    const w = el("div", "card");
+    const wh = el("h2", null, "Water"); wh.append(el("span", null, ml + " / " + goal + " ml")); w.append(wh);
+    const g = el("div", "glasses"); const n = Math.min(24, Math.round(goal / step)); const full = Math.floor(ml / step);
+    g.style.gridTemplateColumns = "repeat(" + n + ", 1fr)";
+    for (let i = 0; i < n; i++) g.append(el("div", "glass" + (i < full ? " full" : "")));
+    w.append(g);
+    app.append(w);
+  }
+  app.append(el("p", "note", "Private link: only people who have it can see this. It shows progress only and updates by itself."));
+}
+
+function take(msg) {
+  if (!msg || msg.event !== "message" || typeof msg.message !== "string") return;
+  try {
+    const d = JSON.parse(msg.message);
+    if (!d || d.v !== 1) return;
+    if (data && num(d.t, 0) < num(data.t, 0)) return;
+    data = d;
+    try { localStorage.setItem(KEY, msg.message); } catch (e) {}
+    render();
+  } catch (e) { /* not ours */ }
+}
+
+function setLive(on) {
+  dot.classList.toggle("on", on);
+  statusEl.textContent = on ? "Live" : "Reconnecting…";
+}
+
+async function start() {
+  if (!valid) { render(); statusEl.textContent = ""; return; }
+  try { const c = localStorage.getItem(KEY); if (c) data = JSON.parse(c); } catch (e) {}
+  render();
+  try {
+    const r = await fetch("https://ntfy.sh/" + topic + "/json?poll=1&since=12h", { cache: "no-store" });
+    const text = await r.text();
+    for (const line of text.split("\n")) { if (line.trim()) { try { take(JSON.parse(line)); } catch (e) {} } }
+  } catch (e) {}
+  const es = new EventSource("https://ntfy.sh/" + topic + "/sse");
+  es.onopen = () => setLive(true);
+  es.onerror = () => setLive(false);
+  es.onmessage = e => { setLive(true); try { take(JSON.parse(e.data)); } catch (x) {} };
+  setInterval(() => { const a = document.getElementById("ago"); if (a && data) render(); }, 60000);
+}
+window.addEventListener("hashchange", () => location.reload());
+start();
+</script>
+</body>
+</html>
