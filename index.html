@@ -73,6 +73,19 @@
   nav button { flex: 1; min-height: 60px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 600; }
   nav button.on { color: var(--primary); box-shadow: inset 0 3px 0 var(--primary); }
   nav[hidden] { display: none; }
+  details.day { padding: 0; }
+  details.day summary { list-style: none; cursor: pointer; padding: 14px 16px; min-height: 48px; }
+  details.day summary::-webkit-details-marker { display: none; }
+  details.day[open] summary { border-bottom: 1px solid var(--alt); }
+  details.day > .row, details.day > p { margin: 0 16px; }
+  details.day > :last-child { margin-bottom: 8px; }
+  .dayhead { display: flex; justify-content: space-between; align-items: center; }
+  .chev { color: var(--muted); transition: transform .2s ease; }
+  details.day[open] .chev { transform: rotate(180deg); }
+  .pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .pill { font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 12px; background: var(--alt); color: var(--muted); }
+  .pill.ok { background: var(--successSoft); color: var(--success); }
+  nav button { padding: 0 2px; }
   .pin input { width: 100%; min-height: 56px; font: inherit; font-size: 28px; letter-spacing: 12px; text-align: center; border-radius: 12px;
     border: 1px solid var(--border); background: var(--alt); color: var(--ink); }
   .pin .write { width: 100%; border: 0; font: inherit; font-weight: 700; font-size: 16px; }
@@ -150,6 +163,7 @@ function tabList() {
   const t = [["today", "Today"]];
   if (plan && plan.food) t.push(["food", "Food"]);
   if (plan && Array.isArray(plan.meds)) t.push(["meds", "Meds"]);
+  if (plan && Array.isArray(plan.history) && plan.history.length) t.push(["history", "History"]);
   if (plan && Array.isArray(plan.log)) t.push(["log", "Log"]);
   if (linkKey) t.push(["health", "Health"]);
   return t;
@@ -175,6 +189,7 @@ function render() {
   if (tab === "food") renderFood();
   else if (tab === "meds") renderMeds();
   else if (tab === "log") renderLog();
+  else if (tab === "history") renderHistory();
   else if (tab === "health") renderHealth();
   else renderToday();
 }
@@ -291,6 +306,69 @@ function renderMeds() {
     if (m.note) c.append(el("div", "small", str(m.note, 200)));
     if (m.left != null) c.append(el("div", "small", "Pills left: " + num(m.left, 0)));
     app.append(c);
+  }
+}
+
+// History: one folded row per day; tap a day to see each dose, the meals and the water.
+const openDays = new Set();
+function renderHistory() {
+  const days = arr(plan.history, 31).filter(d => d && typeof d === "object" && /^\d{4}-\d{2}-\d{2}$/.test(d.d || ""));
+  app.append(el("p", "hello", who() + "'s history"));
+  app.append(el("h1", null, "Day by day"));
+  app.append(el("p", "sub", "Tap a day to see the details."));
+  for (const d of days) {
+    const doses = arr(d.doses, 30).filter(x => x && typeof x === "object");
+    const taken = doses.filter(x => x.state === "taken").length;
+    const box = el("details", "card day");
+    if (openDays.has(d.d)) box.open = true;
+    box.addEventListener("toggle", () => { box.open ? openDays.add(d.d) : openDays.delete(d.d); });
+    const sum = el("summary");
+    const date = new Date(d.d + "T12:00");
+    const top = el("div", "dayhead");
+    top.append(el("span", "name", date.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })));
+    const allMeds = doses.length > 0 && taken === doses.length;
+    top.append(el("span", "chev", "▾"));
+    sum.append(top);
+    const pills = el("div", "pills");
+    if (doses.length) pills.append(el("span", "pill " + (allMeds ? "ok" : "no"), "Meds " + taken + "/" + doses.length + (allMeds ? " ✓" : "")));
+    let pct = null;
+    if (Array.isArray(d.water)) {
+      const ml = num(d.water[0], 0), goal = Math.max(1, num(d.water[1], 3000));
+      pct = Math.round(100 * ml / goal);
+      pills.append(el("span", "pill " + (ml >= goal ? "ok" : "no"), "Water " + pct + "%" + (ml >= goal ? " ✓" : "")));
+    }
+    if (Array.isArray(d.meals)) {
+      const e = num(d.meals[0], 0), t = Math.max(1, num(d.meals[1], 5));
+      pills.append(el("span", "pill " + (e >= t ? "ok" : "no"), "Meals " + e + "/" + t + (e >= t ? " ✓" : "")));
+    }
+    sum.append(pills);
+    box.append(sum);
+    for (const x of doses) {
+      const r = el("div", "row");
+      r.append(el("span", "chip", str(x.at)));
+      const g = el("div", "grow");
+      g.append(el("div", "name", str(x.name, 60) || "Dose"));
+      if (x.state === "skipped" && x.reason) g.append(el("div", "reason", "Why: " + str(x.reason, 120)));
+      r.append(g);
+      const st = x.state === "taken" ? "✓ " + str(x.took) : x.state === "skipped" ? "Not taken" : "Not marked";
+      r.append(el("span", "state " + (x.state === "taken" ? "taken" : x.state === "skipped" ? "skipped" : "due"), st));
+      box.append(r);
+    }
+    if (Array.isArray(d.water)) {
+      const ml = num(d.water[0], 0), goal = Math.max(1, num(d.water[1], 3000));
+      const r = el("div", "row"); const g = el("div", "grow");
+      g.append(el("div", "name", "Water: " + ml + " of " + goal + " ml (" + pct + "%)"));
+      g.append(el("div", "small", ml >= goal ? "Goal reached" : "Goal not reached"));
+      const tr = el("div", "track"); const fl = el("div", "fill"); fl.style.width = Math.min(100, pct) + "%"; tr.append(fl); g.append(tr);
+      r.append(g); box.append(r);
+    }
+    if (Array.isArray(d.meals)) {
+      const r = el("div", "row"); const g = el("div", "grow");
+      g.append(el("div", "name", "Meals: " + num(d.meals[0], 0) + " of " + num(d.meals[1], 5) + " eaten"));
+      r.append(g); box.append(r);
+    }
+    if (!doses.length && !Array.isArray(d.water) && !Array.isArray(d.meals)) box.append(el("p", "small", "Nothing planned this day."));
+    app.append(box);
   }
 }
 
