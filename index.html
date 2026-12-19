@@ -73,6 +73,12 @@
   nav button { flex: 1; min-height: 60px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 600; }
   nav button.on { color: var(--primary); box-shadow: inset 0 3px 0 var(--primary); }
   nav[hidden] { display: none; }
+  .pin input { width: 100%; min-height: 56px; font: inherit; font-size: 28px; letter-spacing: 12px; text-align: center; border-radius: 12px;
+    border: 1px solid var(--border); background: var(--alt); color: var(--ink); }
+  .pin .write { width: 100%; border: 0; font: inherit; font-weight: 700; font-size: 16px; }
+  .pinerr { color: var(--warn); font-size: 15px; margin: 10px 0 0; }
+  .lockbtn { display: block; margin: 8px auto 0; min-height: 48px; padding: 0 20px; border-radius: 24px; border: 1px solid var(--border);
+    background: none; color: var(--muted); font: inherit; font-size: 15px; }
 </style>
 </head>
 <body>
@@ -84,7 +90,10 @@
 // Viewer for the My Meds live link. The secret code after "#" names a private ntfy.sh topic;
 // the hash is never sent to this web server. It shows only what Joe chooses to share in his app.
 // Updates: "day" (today) and "plan" (medicines, eating plan, health log); big ones arrive in parts.
-const topic = (location.hash || "").slice(1);
+// A private link adds "~" and a long key: only with it (and Joe's PIN) can the health page be opened.
+const hashParts = (location.hash || "").slice(1).split("~");
+const topic = hashParts[0];
+const linkKey = /^[A-Za-z0-9_-]{43}$/.test(hashParts[1] || "") ? hashParts[1] : "";
 const app = document.getElementById("app");
 const nav = document.getElementById("nav");
 const tabsEl = document.getElementById("tabs");
@@ -93,6 +102,7 @@ const statusEl = document.getElementById("status");
 const valid = /^mymeds-[a-z0-9]{20}$/.test(topic);
 const KEY = "mymeds-live:" + topic, PKEY = "mymeds-plan:" + topic;
 let day = null, plan = null, planAt = 0, tab = "today", menuPick = -1;
+let pin = "", secret = null, secretFor = "", pinError = "", unlocking = false;
 const parts = new Map();
 const msgs = new Map();
 
@@ -141,6 +151,7 @@ function tabList() {
   if (plan && plan.food) t.push(["food", "Food"]);
   if (plan && Array.isArray(plan.meds)) t.push(["meds", "Meds"]);
   if (plan && Array.isArray(plan.log)) t.push(["log", "Log"]);
+  if (linkKey) t.push(["health", "Health"]);
   return t;
 }
 function drawTabs() {
@@ -164,6 +175,7 @@ function render() {
   if (tab === "food") renderFood();
   else if (tab === "meds") renderMeds();
   else if (tab === "log") renderLog();
+  else if (tab === "health") renderHealth();
   else renderToday();
 }
 
@@ -295,6 +307,64 @@ function renderLog() {
     c.append(r);
   }
   app.append(c);
+}
+
+// ---------- Private health page (AES-256-GCM; key from PBKDF2 of the link key and the PIN)
+function b64(s) { return Uint8Array.from(atob(s), ch => ch.charCodeAt(0)); }
+async function openSecret(p, priv) {
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(linkKey + ":" + p), "PBKDF2", false, ["deriveKey"]);
+  const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: new TextEncoder().encode("mymeds-private-v1"), iterations: 150000, hash: "SHA-256" },
+    base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+  const out = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(priv.iv) }, key, b64(priv.data));
+  return JSON.parse(new TextDecoder().decode(out));
+}
+async function unlock(p) {
+  const priv = plan && plan.priv;
+  if (!priv || typeof priv.iv !== "string" || typeof priv.data !== "string") return;
+  unlocking = true; render();
+  try { secret = await openSecret(p, priv); secretFor = priv.data; pin = p; pinError = ""; }
+  catch (e) { secret = null; pinError = "That PIN didn't work. Check it with " + who() + "."; }
+  unlocking = false; render();
+}
+function renderHealth() {
+  app.append(el("p", "hello", who() + "'s health"));
+  const priv = plan && plan.priv;
+  if (!priv) { app.append(el("h1", null, "Private page")); app.append(el("div", "empty", who() + " isn't sharing this page right now.")); return; }
+  if (pin && secretFor !== priv.data && !unlocking) { unlock(pin); return; }
+  if (!secret || secretFor !== priv.data) {
+    app.append(el("h1", null, "Enter the PIN"));
+    app.append(el("p", "sub", "This page is private. " + who() + " gave you a 4-digit PIN."));
+    const f = el("form", "card pin");
+    const inp = el("input");
+    inp.type = "password"; inp.inputMode = "numeric"; inp.autocomplete = "off"; inp.maxLength = 4; inp.pattern = "[0-9]{4}";
+    inp.setAttribute("aria-label", "4-digit PIN"); inp.placeholder = "• • • •";
+    const go = el("button", "write", unlocking ? "Opening…" : "Open");
+    go.type = "submit"; go.disabled = unlocking;
+    f.append(inp, go);
+    if (pinError) f.append(el("p", "pinerr", pinError));
+    f.addEventListener("submit", e => { e.preventDefault(); if (/^[0-9]{4}$/.test(inp.value)) unlock(inp.value); else { pinError = "The PIN has 4 digits."; render(); } });
+    app.append(f);
+    if (!unlocking) setTimeout(() => inp.focus(), 0);
+    return;
+  }
+  app.append(el("h1", null, str(secret.title, 80) || "Health"));
+  if (secret.updated) app.append(el("p", "sub", "Updated " + str(secret.updated, 40)));
+  for (const sec of arr(secret.sections, 20)) {
+    if (!sec || typeof sec !== "object") continue;
+    const c = card(str(sec.title, 80));
+    for (const it of arr(sec.items, 30)) {
+      if (!it || typeof it !== "object") continue;
+      const r = el("div", "row"); const g = el("div", "grow");
+      if (it.h) g.append(el("div", "name", str(it.h, 80)));
+      g.append(el("div", "small", str(it.t, 600)));
+      r.append(g); c.append(r);
+    }
+    app.append(c);
+  }
+  if (secret.note) app.append(el("p", "note", str(secret.note, 300)));
+  const lock = el("button", "lockbtn", "Lock this page");
+  lock.addEventListener("click", () => { pin = ""; secret = null; secretFor = ""; render(); });
+  app.append(lock);
 }
 
 // ---------- Updates
