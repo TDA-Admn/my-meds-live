@@ -1,4 +1,7 @@
-<!DOCTYPE html>
+    let from = String(ev.title || ""), text = ev.message.trim();
+    const c = text.indexOf(":");
+    if (!from && c > 0 && c <= 20 && c < text.length - 1) { from = text.slice(0, c).trim(); text = text.slice(c + 1).trim(); }
+    m = { from: from || "Friend", text, joe: false };<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
