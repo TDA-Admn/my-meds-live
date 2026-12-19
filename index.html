@@ -122,7 +122,7 @@ function render() {
     for (const x of doses) {
       const r = el("div", "row");
       r.append(el("span", "chip", str(x.at)));
-      const s = x.state === "taken" ? "✓ Taken " + str(x.took) : x.state === "due" ? "Due now" : "Later";
+      const s = x.state === "taken" ? "✓ Taken " + str(x.took) : x.state === "due" ? "Due now" : x.state === "skipped" ? "Not taken" : "Later";
       r.append(el("span", "state " + (x.state === "taken" ? "taken" : x.state === "due" ? "due" : "later"), s));
       meds.append(r);
     }
