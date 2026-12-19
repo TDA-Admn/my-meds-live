@@ -60,7 +60,8 @@
   .compose textarea { resize: none; height: 48px; }
   .compose button { min-width: 72px; min-height: 48px; border: 0; border-radius: 12px; background: var(--primary);
     color: var(--onPrimary); font: inherit; font-weight: 700; font-size: 16px; }
-  .compose button:disabled { opacity: .5; }
+  .compose .write { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 48px; border-radius: 12px;
+    background: var(--primary); color: var(--onPrimary); font-weight: 700; font-size: 16px; text-decoration: none; }
   .hint { color: var(--muted); font-size: 13px; margin-top: 8px; }
 </style>
 </head>
@@ -204,25 +205,29 @@ window.addEventListener("hashchange", () => location.reload());
 start();
 // ---------- Messages (topic + "-r"): the friend writes, Joe reads in the app and can reply.
 const chat = document.getElementById("chat");
-const NAME_KEY = "mymeds-live-name";
+
 const msgs = new Map();
 let chatBuilt = false, listEl = null;
 
 function addMsg(ev) {
-  if (!ev || ev.event !== "message" || msgs.has(ev.id)) return false;
+  if (!ev || ev.event !== "message" || msgs.has(ev.id) || typeof ev.message !== "string") return false;
+  let m = null;
   try {
     const b = JSON.parse(ev.message);
-    if (!b || b.kind !== "msg" || typeof b.text !== "string" || !b.text.trim()) return false;
-    msgs.set(ev.id, { t: num(ev.time, 0) * 1000, from: String(b.from || "Friend").slice(0, 30), text: b.text.slice(0, 500), joe: b.joe === true });
-    return true;
-  } catch (e) { return false; }
+    if (b && b.kind === "msg" && typeof b.text === "string") m = { from: String(b.from || "Friend"), text: b.text, joe: b.joe === true };
+  } catch (e) {
+    m = { from: String(ev.title || "Friend"), text: ev.message, joe: false };
+  }
+  if (!m || !m.text.trim()) return false;
+  msgs.set(ev.id, { t: num(ev.time, 0) * 1000, from: m.from.slice(0, 30), text: m.text.slice(0, 500), joe: m.joe });
+  return true;
 }
 
 function drawMsgs() {
   if (!listEl) return;
   listEl.replaceChildren();
   const all = [...msgs.values()].sort((a, b) => a.t - b.t).slice(-20);
-  if (!all.length) listEl.append(el("p", "hint", "Send a note of support. Joe gets it on his phone."));
+  if (!all.length) listEl.append(el("p", "hint", "Send Joe a note of support. He gets it on his phone."));
   for (const m of all) {
     const d = el("div", "msg" + (m.joe ? " joe" : ""));
     d.append(el("div", "who", m.from + " · " + new Date(m.t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })));
@@ -231,6 +236,7 @@ function drawMsgs() {
   }
 }
 
+// ntfy.sh does not accept posts from other websites, so writing happens on ntfy's own page.
 function buildChat() {
   if (!valid || chatBuilt) return;
   chatBuilt = true;
@@ -238,41 +244,15 @@ function buildChat() {
   card.append(el("h2", null, "Messages"));
   listEl = el("div");
   card.append(listEl);
-  const nameRow = el("div", "compose");
-  const name = el("input");
-  name.placeholder = "Your name";
-  name.maxLength = 30;
-  name.setAttribute("aria-label", "Your name");
-  try { name.value = localStorage.getItem(NAME_KEY) || ""; } catch (e) {}
-  nameRow.append(name);
   const row = el("div", "compose");
-  const box = el("textarea");
-  box.placeholder = "Write to Joe…";
-  box.maxLength = 500;
-  box.setAttribute("aria-label", "Message");
-  const btn = el("button", null, "Send");
-  row.append(box, btn);
-  const status = el("p", "hint", "Anyone with this link can read messages.");
-  card.append(nameRow, row, status);
+  const a = el("a", "write", "Write to Joe");
+  a.href = "https://ntfy.sh/" + topic + "-r";
+  a.target = "_blank";
+  a.rel = "noopener";
+  row.append(a);
+  card.append(row);
+  card.append(el("p", "hint", "Opens a simple message page. Start with your name, for example \"Vone: proud of you!\", then tap the arrow to send. Anyone with this link can read messages."));
   chat.append(card);
-  btn.addEventListener("click", async () => {
-    const text = box.value.trim(), who = name.value.trim();
-    if (!who) { name.focus(); status.textContent = "Add your name first."; return; }
-    if (!text) { box.focus(); return; }
-    try { localStorage.setItem(NAME_KEY, who); } catch (e) {}
-    btn.disabled = true;
-    status.textContent = "Sending…";
-    try {
-      const r = await fetch("https://ntfy.sh/" + topic + "-r", { method: "POST",
-        body: JSON.stringify({ v: 1, kind: "msg", from: who, text }) });
-      if (!r.ok) throw new Error();
-      const ev = await r.json();
-      addMsg(ev); drawMsgs();
-      box.value = "";
-      status.textContent = "Sent ✓ Joe will see it in his app.";
-    } catch (e) { status.textContent = "Not sent. Check your internet and try again."; }
-    btn.disabled = false;
-  });
   drawMsgs();
 }
 
