@@ -23,63 +23,78 @@
   .bar b { font-size: 16px; letter-spacing: .2px; }
   .live { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
   .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
-  .dot.on { background: var(--success); box-shadow: 0 0 0 0 var(--success); animation: pulse 2s infinite; }
+  .dot.on { background: var(--success); animation: pulse 2s infinite; }
   @keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--success) 60%, transparent); }
     100% { box-shadow: 0 0 0 10px transparent; } }
   @media (prefers-reduced-motion: reduce) { .dot.on { animation: none; } }
-  main { max-width: 520px; margin: 0 auto; padding: 16px 16px 0; }
+  main { max-width: 520px; margin: 0 auto; padding: 16px 16px calc(env(safe-area-inset-bottom) + 96px); }
   .hello { color: var(--primary); font-weight: 700; font-size: 16px; margin: 4px 0 0; }
   h1 { font-size: 26px; margin: 2px 0 4px; line-height: 1.2; }
   .sub { color: var(--muted); font-size: 15px; margin: 0 0 16px; }
   .card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 16px; margin-bottom: 12px; }
-  .card h2 { font-size: 18px; margin: 0; display: flex; justify-content: space-between; align-items: baseline; }
+  .card h2 { font-size: 18px; margin: 0; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
   .card h2 span { font-size: 15px; color: var(--muted); font-weight: 600; }
+  .card h3 { font-size: 16px; margin: 0 0 4px; }
   .track { height: 6px; border-radius: 4px; background: var(--alt); overflow: hidden; margin: 12px 0 4px; }
   .fill { height: 100%; background: var(--primary); border-radius: 4px; transition: width .5s ease; }
-  .row { display: flex; align-items: center; gap: 10px; min-height: 48px; border-top: 1px solid var(--alt); }
+  .row { display: flex; align-items: flex-start; gap: 10px; padding: 12px 0; border-top: 1px solid var(--alt); }
   .row:first-of-type { border-top: 0; }
+  .grow { flex: 1; min-width: 0; }
+  .name { font-size: 16px; font-weight: 600; line-height: 1.3; }
+  .small { font-size: 14px; color: var(--muted); line-height: 1.4; margin-top: 2px; }
   .chip { font-size: 14px; font-weight: 600; padding: 4px 10px; border-radius: 20px; background: var(--primarySoft); color: var(--primary); white-space: nowrap; }
-  .state { margin-left: auto; font-size: 15px; font-weight: 600; }
-  .taken { color: var(--success); } .due { color: var(--warn); } .later { color: var(--muted); font-weight: 400; }
+  .state { font-size: 15px; font-weight: 600; white-space: nowrap; text-align: right; }
+  .taken { color: var(--success); } .due { color: var(--warn); } .later, .skipped { color: var(--muted); font-weight: 500; }
+  .reason { font-size: 14px; color: var(--ink); background: var(--alt); border-radius: 10px; padding: 6px 10px; margin-top: 6px; display: inline-block; }
   .done { background: var(--successSoft); color: var(--success); border-radius: 16px; padding: 18px 16px; text-align: center;
     font-size: 20px; font-weight: 700; margin-bottom: 12px; }
-  .glasses { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; margin-top: 12px; }
+  .glasses { display: grid; gap: 4px; margin-top: 12px; }
   .glass { height: 22px; border-radius: 6px; background: var(--alt); transition: background .4s ease; }
   .glass.full { background: var(--primary); }
+  .tick { color: var(--success); font-weight: 700; }
+  ul.list { margin: 8px 0 0; padding-left: 20px; line-height: 1.5; font-size: 15px; }
+  .menus { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 12px; }
+  .menus button { min-height: 44px; padding: 0 16px; border-radius: 22px; border: 1px solid var(--border); background: var(--surface);
+    color: var(--ink); font: inherit; font-size: 15px; font-weight: 600; white-space: nowrap; }
+  .menus button.on { background: var(--primary); color: var(--onPrimary); border-color: var(--primary); }
   .note { color: var(--muted); font-size: 13px; text-align: center; margin-top: 20px; line-height: 1.5; }
   .empty { text-align: center; padding: 48px 16px; color: var(--muted); font-size: 16px; line-height: 1.5; }
   .stale { background: var(--warnSoft); border: 1px solid var(--warnBorder); color: var(--ink); border-radius: 12px; padding: 10px 14px; font-size: 14px; margin-bottom: 12px; }
-  #chat { max-width: 520px; margin: 0 auto; padding: 0 16px calc(env(safe-area-inset-bottom) + 32px); }
   .msg { margin-top: 10px; }
   .msg .who { font-size: 13px; font-weight: 700; color: var(--primary); }
   .msg.joe .who { color: var(--success); }
-  .msg .txt { font-size: 16px; line-height: 1.4; white-space: pre-wrap; word-wrap: break-word; }
-  .compose { display: flex; gap: 8px; margin-top: 12px; }
-  .compose input, .compose textarea { flex: 1; min-height: 48px; border-radius: 12px; border: 1px solid var(--border);
-    background: var(--alt); color: var(--ink); font: inherit; font-size: 16px; padding: 12px; }
-  .compose textarea { resize: none; height: 48px; }
-  .compose button { min-width: 72px; min-height: 48px; border: 0; border-radius: 12px; background: var(--primary);
-    color: var(--onPrimary); font: inherit; font-weight: 700; font-size: 16px; }
-  .compose .write { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 48px; border-radius: 12px;
+  .msg .txt { font-size: 16px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .write { display: flex; align-items: center; justify-content: center; min-height: 48px; border-radius: 12px; margin-top: 12px;
     background: var(--primary); color: var(--onPrimary); font-weight: 700; font-size: 16px; text-decoration: none; }
-  .hint { color: var(--muted); font-size: 13px; margin-top: 8px; }
+  .hint { color: var(--muted); font-size: 13px; margin: 8px 0 0; line-height: 1.4; }
+  nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; background: var(--surface); border-top: 1px solid var(--border);
+    padding-bottom: env(safe-area-inset-bottom); }
+  nav .in { max-width: 520px; margin: 0 auto; display: flex; }
+  nav button { flex: 1; min-height: 60px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 600; }
+  nav button.on { color: var(--primary); box-shadow: inset 0 3px 0 var(--primary); }
+  nav[hidden] { display: none; }
 </style>
 </head>
 <body>
 <div class="bar"><b>My Meds</b><div class="live"><div class="dot" id="dot"></div><span id="status">Connecting…</span></div></div>
 <main id="app"><div class="empty">Loading…</div></main>
-<section id="chat"></section>
+<nav id="nav" hidden><div class="in" id="tabs"></div></nav>
 <script>
 "use strict";
 // Viewer for the My Meds live link. The secret code after "#" names a private ntfy.sh topic;
-// the hash is never sent to this web server. Only counts and times are shown, never medicine names.
+// the hash is never sent to this web server. It shows only what Joe chooses to share in his app.
+// Updates: "day" (today) and "plan" (medicines, eating plan, health log); big ones arrive in parts.
 const topic = (location.hash || "").slice(1);
 const app = document.getElementById("app");
+const nav = document.getElementById("nav");
+const tabsEl = document.getElementById("tabs");
 const dot = document.getElementById("dot");
 const statusEl = document.getElementById("status");
 const valid = /^mymeds-[a-z0-9]{20}$/.test(topic);
-const KEY = "mymeds-live:" + topic;
-let data = null;
+const KEY = "mymeds-live:" + topic, PKEY = "mymeds-plan:" + topic;
+let day = null, plan = null, planAt = 0, tab = "today", menuPick = -1;
+const parts = new Map();
+const msgs = new Map();
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -88,7 +103,9 @@ function el(tag, cls, text) {
   return e;
 }
 function num(n, d) { n = Number(n); return Number.isFinite(n) && n >= 0 ? Math.round(n) : d; }
-function str(s) { return typeof s === "string" ? s.slice(0, 20) : ""; }
+function str(s, n) { return typeof s === "string" ? s.slice(0, n || 20) : ""; }
+function arr(a, n) { return Array.isArray(a) ? a.slice(0, n || 50) : []; }
+function who() { return str(day && day.name, 30) || "Joe"; }
 
 function applyTheme(th) {
   if (!th || typeof th !== "object") return;
@@ -106,79 +123,218 @@ function ago(t) {
   return h < 24 ? h + (h === 1 ? " hour ago" : " hours ago") : "over a day ago";
 }
 
+function card(title, right) {
+  const c = el("div", "card");
+  const h = el("h2", null, title);
+  if (right != null) h.append(el("span", null, right));
+  c.append(h);
+  return c;
+}
+function bar(c, part, whole) {
+  const tr = el("div", "track"); const f = el("div", "fill");
+  f.style.width = Math.min(100, whole ? 100 * part / whole : 0) + "%"; tr.append(f); c.append(tr);
+}
+
+// ---------- Tabs
+function tabList() {
+  const t = [["today", "Today"]];
+  if (plan && plan.food) t.push(["food", "Food"]);
+  if (plan && Array.isArray(plan.meds)) t.push(["meds", "Meds"]);
+  if (plan && Array.isArray(plan.log)) t.push(["log", "Log"]);
+  return t;
+}
+function drawTabs() {
+  const t = tabList();
+  if (!t.some(x => x[0] === tab)) tab = "today";
+  nav.hidden = !valid || t.length < 2;
+  tabsEl.replaceChildren();
+  for (const [k, label] of t) {
+    const b = el("button", k === tab ? "on" : null, label);
+    b.setAttribute("aria-pressed", k === tab);
+    b.addEventListener("click", () => { tab = k; render(); window.scrollTo(0, 0); });
+    tabsEl.append(b);
+  }
+}
+
 function render() {
   app.replaceChildren();
+  drawTabs();
   if (!valid) { app.append(el("div", "empty", "This link is missing its code. Ask for the link again.")); return; }
-  if (!data) { app.append(el("div", "empty", "No updates yet. This page updates by itself as soon as there's news.")); return; }
-  if (data.v === 0) { app.append(el("p", "hello", "Latest update")); app.append(el("h1", null, data.line)); app.append(el("p", "sub", "Updated " + ago(data.t))); app.append(el("p", "note", "Update the My Meds app to version 1.6 for the full view.")); return; }
-  applyTheme(data.theme);
-  const t = num(data.t, Date.now());
+  if (day) applyTheme(day.theme);
+  if (tab === "food") renderFood();
+  else if (tab === "meds") renderMeds();
+  else if (tab === "log") renderLog();
+  else renderToday();
+}
+
+function renderToday() {
+  if (!day) { app.append(el("div", "empty", "No updates yet. This page updates by itself as soon as there's news.")); drawChat(); return; }
+  if (day.v === 0) { app.append(el("p", "hello", "Latest update")); app.append(el("h1", null, day.line)); app.append(el("p", "sub", "Updated " + ago(day.t))); drawChat(); return; }
+  const t = num(day.t, Date.now());
   const when = new Date(t);
-  const h = new Date().getHours();
-  const name = str(data.name);
-  app.append(el("p", "hello", name ? name + "'s day" : "Today"));
+  app.append(el("p", "hello", who() + "'s day"));
   app.append(el("h1", null, when.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })));
-  const sub = el("p", "sub", "Updated " + when.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) + " · " + ago(t));
-  sub.id = "ago";
-  app.append(sub);
+  app.append(el("p", "sub", "Updated " + when.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) + " · " + ago(t)));
+  if (new Date().toDateString() !== when.toDateString()) app.append(el("div", "stale", "This is the last update, from " + when.toLocaleDateString("en-US", { weekday: "long" }) + ". Today's will show up here as it comes."));
 
-  const today = new Date(); const d = new Date(t);
-  if (today.toDateString() !== d.toDateString()) app.append(el("div", "stale", "This is the last update, from " + d.toLocaleDateString("en-US", { weekday: "long" }) + ". Today's will show up here as it comes."));
-
-  const doses = Array.isArray(data.doses) ? data.doses.slice(0, 30) : [];
-  const taken = doses.filter(x => x && x.state === "taken").length;
+  const doses = arr(day.doses, 30).filter(x => x && typeof x === "object");
+  const taken = doses.filter(x => x.state === "taken").length;
+  const skipped = doses.filter(x => x.state === "skipped").length;
   if (doses.length && taken === doses.length) app.append(el("div", "done", "All done for today ✓"));
 
-  const meds = el("div", "card");
-  const mh = el("h2", null, "Meds"); mh.append(el("span", null, doses.length ? taken + " of " + doses.length : "Nothing today"));
-  meds.append(mh);
+  const meds = card("Meds", doses.length ? taken + " of " + doses.length + (skipped ? " · " + skipped + " not taken" : "") : "Nothing today");
   if (doses.length) {
-    const tr = el("div", "track"); const f = el("div", "fill"); f.style.width = (100 * taken / doses.length) + "%"; tr.append(f); meds.append(tr);
+    bar(meds, taken, doses.length);
     for (const x of doses) {
       const r = el("div", "row");
       r.append(el("span", "chip", str(x.at)));
+      const g = el("div", "grow");
+      if (x.name) g.append(el("div", "name", str(x.name, 60)));
+      if (x.state === "skipped" && x.reason) g.append(el("div", "reason", "Why: " + str(x.reason, 120)));
+      r.append(g);
       const s = x.state === "taken" ? "✓ Taken " + str(x.took) : x.state === "due" ? "Due now" : x.state === "skipped" ? "Not taken" : "Later";
-      r.append(el("span", "state " + (x.state === "taken" ? "taken" : x.state === "due" ? "due" : "later"), s));
+      r.append(el("span", "state " + (["taken", "due", "skipped"].includes(x.state) ? x.state : "later"), s));
       meds.append(r);
     }
   }
   app.append(meds);
 
-  if (Array.isArray(data.meals)) {
-    const eaten = num(data.meals[0], 0), total = Math.max(1, num(data.meals[1], 5));
-    const food = el("div", "card");
-    const fh = el("h2", null, "Meals"); fh.append(el("span", null, eaten + " of " + total)); food.append(fh);
-    const tr = el("div", "track"); const f = el("div", "fill"); f.style.width = Math.min(100, 100 * eaten / total) + "%"; tr.append(f); food.append(tr);
+  const list = arr(day.mealList, 12).filter(m => m && typeof m === "object");
+  if (Array.isArray(day.meals)) {
+    const eaten = num(day.meals[0], 0), total = Math.max(1, num(day.meals[1], 5));
+    const food = card("Meals" + (day.menu ? " · Menu " + num(day.menu, 1) : ""), eaten + " of " + total);
+    bar(food, eaten, total);
+    for (const m of list) {
+      const r = el("div", "row");
+      r.append(el("span", "chip", str(m.time) || "·"));
+      const g = el("div", "grow");
+      g.append(el("div", "name", str(m.name, 40)));
+      if (m.food) g.append(el("div", "small", str(m.food, 300)));
+      r.append(g);
+      r.append(el("span", "state " + (m.eaten ? "taken" : "later"), m.eaten ? "✓ Eaten" : ""));
+      food.append(r);
+    }
     app.append(food);
   }
-  if (Array.isArray(data.water)) {
-    const ml = num(data.water[0], 0), goal = Math.max(1, num(data.water[1], 3000)), step = Math.max(1, num(data.water[2], 250));
-    const w = el("div", "card");
-    const wh = el("h2", null, "Water"); wh.append(el("span", null, ml + " / " + goal + " ml")); w.append(wh);
+  if (Array.isArray(day.water)) {
+    const ml = num(day.water[0], 0), goal = Math.max(1, num(day.water[1], 3000)), step = Math.max(1, num(day.water[2], 250));
+    const w = card("Water", ml + " / " + goal + " ml");
     const g = el("div", "glasses"); const n = Math.min(24, Math.round(goal / step)); const full = Math.floor(ml / step);
     g.style.gridTemplateColumns = "repeat(" + n + ", 1fr)";
     for (let i = 0; i < n; i++) g.append(el("div", "glass" + (i < full ? " full" : "")));
     w.append(g);
     app.append(w);
   }
-  app.append(el("p", "note", "Private link: only people who have it can see this. It shows progress only and updates by itself."));
+  drawChat();
+  app.append(el("p", "note", "Private link: only people who have it can see this. " + who() + " chooses what it shows, and it updates by itself."));
+}
+
+function renderFood() {
+  const f = plan.food;
+  app.append(el("p", "hello", who() + "'s eating plan"));
+  app.append(el("h1", null, str(f.title, 60) || "Eating plan"));
+  if (f.start) app.append(el("p", "sub", "Started " + new Date(str(f.start) + "T12:00").toLocaleDateString("en-US", { month: "long", day: "numeric" })));
+  const menus = arr(f.menus, 20), slots = arr(f.slots, 12).filter(s => s && typeof s === "object");
+  if (menus.length) {
+    const today = day && day.menu ? num(day.menu, 1) - 1 : -1;
+    if (menuPick < 0 || menuPick >= menus.length) menuPick = today >= 0 && today < menus.length ? today : 0;
+    const row = el("div", "menus");
+    menus.forEach((_, i) => {
+      const b = el("button", i === menuPick ? "on" : null, "Menu " + (i + 1) + (i === today ? " · today" : ""));
+      b.setAttribute("aria-pressed", i === menuPick);
+      b.addEventListener("click", () => { menuPick = i; render(); });
+      row.append(b);
+    });
+    app.append(row);
+    const m = menus[menuPick] || {};
+    const c = card("Menu " + (menuPick + 1));
+    for (const s of slots) {
+      const r = el("div", "row");
+      r.append(el("span", "chip", str(s.time) || "·"));
+      const g = el("div", "grow");
+      g.append(el("div", "name", str(s.name, 40)));
+      g.append(el("div", "small", str(m[s.key], 300) || "—"));
+      r.append(g);
+      c.append(r);
+    }
+    app.append(c);
+  }
+  const daily = arr(f.daily, 30).filter(x => typeof x === "string");
+  if (daily.length) { const c = card("Every day"); const ul = el("ul", "list"); daily.forEach(x => ul.append(el("li", null, str(x, 200)))); c.append(ul); app.append(c); }
+  const rules = arr(f.rules, 30).filter(x => typeof x === "string");
+  if (rules.length) { const c = card("Rules"); const ul = el("ul", "list"); rules.forEach(x => ul.append(el("li", null, str(x, 200)))); c.append(ul); app.append(c); }
+}
+
+function renderMeds() {
+  const meds = arr(plan.meds, 30).filter(m => m && typeof m === "object");
+  app.append(el("p", "hello", who() + "'s medicines"));
+  app.append(el("h1", null, meds.length + (meds.length === 1 ? " medicine" : " medicines")));
+  app.append(el("p", "sub", "What " + who() + " takes and when."));
+  for (const m of meds) {
+    const c = el("div", "card");
+    c.append(el("h3", null, str(m.name, 60)));
+    c.append(el("div", "small", str(m.when, 200)));
+    if (m.note) c.append(el("div", "small", str(m.note, 200)));
+    if (m.left != null) c.append(el("div", "small", "Pills left: " + num(m.left, 0)));
+    app.append(c);
+  }
+}
+
+function renderLog() {
+  const log = arr(plan.log, 60).filter(e => e && typeof e === "object");
+  app.append(el("p", "hello", who() + "'s health log"));
+  app.append(el("h1", null, "Last 14 days"));
+  if (!log.length) { app.append(el("div", "empty", "Nothing logged yet.")); return; }
+  const c = el("div", "card");
+  for (const e of log) {
+    const r = el("div", "row");
+    r.append(el("span", "chip", str(e.d)));
+    r.append(el("div", "grow name", str(e.line, 200)));
+    c.append(r);
+  }
+  app.append(c);
+}
+
+// ---------- Updates
+function handle(d, time) {
+  if (!d || typeof d !== "object") return;
+  if (d.v === 1 || (d.v === 2 && d.kind === "day")) {
+    if (day && day.v !== 0 && num(d.t, 0) < num(day.t, 0)) return;
+    day = d;
+    try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) {}
+  } else if (d.v === 2 && d.kind === "plan") {
+    if (time < planAt) return;
+    plan = d; planAt = time;
+    try { localStorage.setItem(PKEY, JSON.stringify({ at: time, plan: d })); } catch (e) {}
+  } else return;
+  render();
 }
 
 function take(msg) {
   if (!msg || msg.event !== "message" || typeof msg.message !== "string") return;
-  try {
-    const d = JSON.parse(msg.message);
-    if (!d || d.v !== 1) return;
-    if (data && num(d.t, 0) < num(data.t, 0)) return;
-    data = d;
-    try { localStorage.setItem(KEY, msg.message); } catch (e) {}
+  const time = num(msg.time, 0) * 1000;
+  let d;
+  try { d = JSON.parse(msg.message); } catch (e) {
+    // An app older than 1.6 sent a plain line; show it as is.
+    if (day && day.v !== 0) return;
+    day = { v: 0, t: time, line: (msg.title && msg.title.indexOf("Update") !== 0 ? msg.title : msg.message).slice(0, 200) };
     render();
-  } catch (e) {
-    // An older app version sent a plain line; show it as is.
-    if (data && data.v === 1) return;
-    data = { v: 0, t: (msg.time || 0) * 1000, line: (msg.title && msg.title.indexOf("Update") !== 0 ? msg.title : msg.message).slice(0, 200) };
-    render();
+    return;
   }
+  if (d && d.v === 2 && d.kind === "part") {
+    const id = str(d.id, 20), n = num(d.n, 0), i = num(d.i, -1);
+    if (!id || n < 1 || n > 40 || i < 0 || i >= n || typeof d.data !== "string") return;
+    if (!parts.has(id)) parts.set(id, { n, got: new Map() });
+    const p = parts.get(id);
+    p.got.set(i, d.data);
+    if (p.got.size === p.n) {
+      parts.delete(id);
+      let whole = ""; for (let k = 0; k < p.n; k++) whole += p.got.get(k);
+      try { handle(JSON.parse(whole), time); } catch (e) {}
+    }
+    return;
+  }
+  handle(d, time);
 }
 
 function setLive(on) {
@@ -188,27 +344,24 @@ function setLive(on) {
 
 async function start() {
   if (!valid) { render(); statusEl.textContent = ""; return; }
-  try { const c = localStorage.getItem(KEY); if (c) data = JSON.parse(c); } catch (e) {}
+  try { const c = localStorage.getItem(KEY); if (c) day = JSON.parse(c); } catch (e) {}
+  try { const c = JSON.parse(localStorage.getItem(PKEY) || "null"); if (c && c.plan) { plan = c.plan; planAt = num(c.at, 0); } } catch (e) {}
   render();
   try {
     const r = await fetch("https://ntfy.sh/" + topic + "/json?poll=1&since=12h", { cache: "no-store" });
-    const text = await r.text();
-    for (const line of text.split("\n")) { if (line.trim()) { try { take(JSON.parse(line)); } catch (e) {} } }
+    for (const line of (await r.text()).split("\n")) { if (line.trim()) { try { take(JSON.parse(line)); } catch (e) {} } }
   } catch (e) {}
   const es = new EventSource("https://ntfy.sh/" + topic + "/sse");
   es.onopen = () => setLive(true);
   es.onerror = () => setLive(false);
   es.onmessage = e => { setLive(true); try { take(JSON.parse(e.data)); } catch (x) {} };
-  setInterval(() => { const a = document.getElementById("ago"); if (a && data) render(); }, 60000);
+  setInterval(() => { if (day && tab === "today") render(); }, 60000);
+  startChat();
 }
 window.addEventListener("hashchange", () => location.reload());
-start();
-// ---------- Messages (topic + "-r"): the friend writes, Joe reads in the app and can reply.
-const chat = document.getElementById("chat");
 
-const msgs = new Map();
-let chatBuilt = false, listEl = null;
-
+// ---------- Messages (topic + "-r"). ntfy.sh does not accept posts from other websites,
+// so friends write on ntfy's own page; Joe reads and replies in the app.
 function addMsg(ev) {
   if (!ev || ev.event !== "message" || msgs.has(ev.id) || typeof ev.message !== "string") return false;
   let m = null;
@@ -226,51 +379,35 @@ function addMsg(ev) {
   return true;
 }
 
-function drawMsgs() {
-  if (!listEl) return;
-  listEl.replaceChildren();
+function drawChat() {
+  const c = card("Messages");
   const all = [...msgs.values()].sort((a, b) => a.t - b.t).slice(-20);
-  if (!all.length) listEl.append(el("p", "hint", "Send Joe a note of support. He gets it on his phone."));
+  if (!all.length) c.append(el("p", "hint", "Send " + who() + " a note of support. It reaches the phone."));
   for (const m of all) {
     const d = el("div", "msg" + (m.joe ? " joe" : ""));
     d.append(el("div", "who", m.from + " · " + new Date(m.t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })));
     d.append(el("div", "txt", m.text));
-    listEl.append(d);
+    c.append(d);
   }
-}
-
-// ntfy.sh does not accept posts from other websites, so writing happens on ntfy's own page.
-function buildChat() {
-  if (!valid || chatBuilt) return;
-  chatBuilt = true;
-  const card = el("div", "card");
-  card.append(el("h2", null, "Messages"));
-  listEl = el("div");
-  card.append(listEl);
-  const row = el("div", "compose");
-  const a = el("a", "write", "Write to Joe");
+  const a = el("a", "write", "Write to " + who());
   a.href = "https://ntfy.sh/" + topic + "-r";
   a.target = "_blank";
   a.rel = "noopener";
-  row.append(a);
-  card.append(row);
-  card.append(el("p", "hint", "Opens a simple message page. Start with your name, for example \"Vone: proud of you!\", then tap the arrow to send. Anyone with this link can read messages."));
-  chat.append(card);
-  drawMsgs();
+  c.append(a);
+  c.append(el("p", "hint", "Opens a simple message page. Start with your name, for example \"Vone: proud of you!\", then tap the arrow to send. Anyone with this link can read messages."));
+  app.append(c);
 }
 
 async function startChat() {
-  if (!valid) return;
-  buildChat();
   try {
     const r = await fetch("https://ntfy.sh/" + topic + "-r/json?poll=1&since=12h", { cache: "no-store" });
     for (const line of (await r.text()).split("\n")) { if (line.trim()) { try { addMsg(JSON.parse(line)); } catch (e) {} } }
   } catch (e) {}
-  drawMsgs();
+  if (tab === "today") render();
   const es = new EventSource("https://ntfy.sh/" + topic + "-r/sse");
-  es.onmessage = e => { try { if (addMsg(JSON.parse(e.data))) drawMsgs(); } catch (x) {} };
+  es.onmessage = e => { try { if (addMsg(JSON.parse(e.data)) && tab === "today") render(); } catch (x) {} };
 }
-startChat();
+start();
 </script>
 </body>
 </html>
