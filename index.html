@@ -1,7 +1,4 @@
-    let from = String(ev.title || ""), text = ev.message.trim();
-    const c = text.indexOf(":");
-    if (!from && c > 0 && c <= 20 && c < text.length - 1) { from = text.slice(0, c).trim(); text = text.slice(c + 1).trim(); }
-    m = { from: from || "Friend", text, joe: false };<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -219,7 +216,10 @@ function addMsg(ev) {
     const b = JSON.parse(ev.message);
     if (b && b.kind === "msg" && typeof b.text === "string") m = { from: String(b.from || "Friend"), text: b.text, joe: b.joe === true };
   } catch (e) {
-    m = { from: String(ev.title || "Friend"), text: ev.message, joe: false };
+    let from = String(ev.title || ""), text = ev.message.trim();
+    const c = text.indexOf(":");
+    if (!from && c > 0 && c <= 20 && c < text.length - 1) { from = text.slice(0, c).trim(); text = text.slice(c + 1).trim(); }
+    m = { from: from || "Friend", text, joe: false };
   }
   if (!m || !m.text.trim()) return false;
   msgs.set(ev.id, { t: num(ev.time, 0) * 1000, from: m.from.slice(0, 30), text: m.text.slice(0, 500), joe: m.joe });
