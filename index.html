@@ -246,6 +246,8 @@ function renderFood() {
       row.append(b);
     });
     app.append(row);
+    const on = row.querySelector(".on");
+    if (on) row.scrollLeft = Math.max(0, on.offsetLeft - row.offsetLeft - 16);
     const m = menus[menuPick] || {};
     const c = card("Menu " + (menuPick + 1));
     for (const s of slots) {
