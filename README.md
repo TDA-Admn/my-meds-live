@@ -1,3 +1,3 @@
 # My Meds Live
 
-The viewer page for the My Meds live link. It holds no data: the secret code after "#" in the link names a private ntfy.sh topic, and the page reads progress (counts and times only) from there.
+The viewer page for the My Meds live link. It holds no data: the secret code after "#" in the link names a private ntfy.sh topic, and the page reads updates from there. The key after "." in the link decrypts them (AES-256-GCM): ntfy.sh only stores ciphertext, and the page ignores anything not sealed with that key. What is shown (medicine names, reasons, meals, water, history, health log) depends on the switches in the app; dose times and counts always show.

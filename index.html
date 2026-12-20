@@ -100,13 +100,18 @@
 <nav id="nav" hidden><div class="in" id="tabs"></div></nav>
 <script>
 "use strict";
-// Viewer for the My Meds live link. The secret code after "#" names a private ntfy.sh topic;
-// the hash is never sent to this web server. It shows only what Joe chooses to share in his app.
-// Updates: "day" (today) and "plan" (medicines, eating plan, health log); big ones arrive in parts.
-// A private link adds "~" and a long key: only with it (and Joe's PIN) can the health page be opened.
+// Viewer for the My Meds live link: #topic.key, or #topic.key~privateKey for the private page.
+// The part after "#" is never sent to this web server. The topic names a private ntfy.sh topic, and
+// every update the app posts there is encrypted (AES-256-GCM) with the key, so ntfy.sh only holds
+// ciphertext and a post from anyone without the key is ignored. It shows only what the app owner
+// chooses to share. Updates: "day" (today) and "plan" (medicines, eating plan, health log); big
+// ones arrive in parts. The private key (and the owner's PIN) open the health page.
 const hashParts = (location.hash || "").slice(1).split("~");
-const topic = hashParts[0];
+const topic = hashParts[0].split(".")[0];
+const liveKeyText = /^[A-Za-z0-9_-]{43}$/.test(hashParts[0].split(".")[1] || "") ? hashParts[0].split(".")[1] : "";
 const linkKey = /^[A-Za-z0-9_-]{43}$/.test(hashParts[1] || "") ? hashParts[1] : "";
+const MAX_AGE = 24 * 3600 * 1000;   // cached data older than this is dropped (review finding 9)
+let liveKey = null;
 const app = document.getElementById("app");
 const nav = document.getElementById("nav");
 const tabsEl = document.getElementById("tabs");
@@ -115,7 +120,7 @@ const statusEl = document.getElementById("status");
 const valid = /^mymeds-[a-z0-9]{20}$/.test(topic);
 const KEY = "mymeds-live:" + topic, PKEY = "mymeds-plan:" + topic;
 let day = null, plan = null, planAt = 0, tab = "today", menuPick = -1;
-let pin = "", secret = null, secretFor = "", pinError = "", unlocking = false;
+let pin = "", secret = null, secretFor = "", pinError = "", unlocking = false, misses = 0, old = false;
 const parts = new Map();
 const msgs = new Map();
 
@@ -128,7 +133,17 @@ function el(tag, cls, text) {
 function num(n, d) { n = Number(n); return Number.isFinite(n) && n >= 0 ? Math.round(n) : d; }
 function str(s, n) { return typeof s === "string" ? s.slice(0, n || 20) : ""; }
 function arr(a, n) { return Array.isArray(a) ? a.slice(0, n || 50) : []; }
-function who() { return str(day && day.name, 30) || "Joe"; }
+function who() { return str(day && day.name, 30) || "your friend"; }
+function b64(s) { const b = atob(s); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+function b64url(s) { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; return b64(s); }
+// Opens an encrypted post; null if it is not one, or not sealed with this link's key.
+async function unseal(o) {
+  if (!liveKey || !o || o.v !== 3 || typeof o.iv !== "string" || typeof o.e !== "string") return null;
+  try {
+    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(o.iv) }, liveKey, b64(o.e));
+    return JSON.parse(new TextDecoder().decode(plain));
+  } catch (e) { return null; }
+}
 
 function applyTheme(th) {
   if (!th || typeof th !== "object") return;
@@ -185,6 +200,7 @@ function render() {
   app.replaceChildren();
   drawTabs();
   if (!valid) { app.append(el("div", "empty", "This link is missing its code. Ask for the link again.")); return; }
+  if (old) { app.append(el("div", "empty", "This link is out of date. The app now uses a new, more private link: ask for it again.")); return; }
   if (day) applyTheme(day.theme);
   if (tab === "food") renderFood();
   else if (tab === "meds") renderMeds();
@@ -400,8 +416,10 @@ async function unlock(p) {
   const priv = plan && plan.priv;
   if (!priv || typeof priv.iv !== "string" || typeof priv.data !== "string") return;
   unlocking = true; render();
-  try { secret = await openSecret(p, priv); secretFor = priv.data; pin = p; pinError = ""; }
-  catch (e) { secret = null; pinError = "That PIN didn't work. Check it with " + who() + "."; }
+  // Each wrong PIN makes the next try wait longer (1, 2, 4… seconds, at most a minute).
+  if (misses > 0) await new Promise(r => setTimeout(r, Math.min(60000, 1000 * 2 ** (misses - 1))));
+  try { secret = await openSecret(p, priv); secretFor = priv.data; pin = p; pinError = ""; misses = 0; }
+  catch (e) { secret = null; misses++; pinError = "That PIN didn't work. Check it with " + who() + "."; }
   unlocking = false; render();
 }
 function renderHealth() {
@@ -449,6 +467,7 @@ function renderHealth() {
 function handle(d, time) {
   if (!d || typeof d !== "object") return;
   if (d.v === 1 || (d.v === 2 && d.kind === "day")) {
+    if (num(d.t, 0) > Date.now() + 600000) return;   // a time in the future would freeze the page
     if (day && day.v !== 0 && num(d.t, 0) < num(day.t, 0)) return;
     day = d;
     try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) {}
@@ -460,17 +479,18 @@ function handle(d, time) {
   render();
 }
 
-function take(msg) {
+// Posts are handled one at a time, in the order they arrive, even though opening them takes a moment.
+let queue = Promise.resolve();
+function take(msg) { queue = queue.then(() => takeNow(msg)).catch(() => {}); }
+async function takeNow(msg) {
   if (!msg || msg.event !== "message" || typeof msg.message !== "string") return;
   const time = num(msg.time, 0) * 1000;
   let d;
-  try { d = JSON.parse(msg.message); } catch (e) {
-    // An app older than 1.6 sent a plain line; show it as is.
-    if (day && day.v !== 0) return;
-    day = { v: 0, t: time, line: (msg.title && msg.title.indexOf("Update") !== 0 ? msg.title : msg.message).slice(0, 200) };
-    render();
-    return;
-  }
+  try { d = JSON.parse(msg.message); } catch (e) { return; }   // only the app's own posts count
+  await use(d, time);
+}
+async function use(d, time) {
+  if (d && d.v === 3) { const inner = await unseal(d); if (inner && inner.kind !== "part") handle(inner, time); return; }
   if (d && d.v === 2 && d.kind === "part") {
     const id = str(d.id, 20), n = num(d.n, 0), i = num(d.i, -1);
     if (!id || n < 1 || n > 40 || i < 0 || i >= n || typeof d.data !== "string") return;
@@ -480,11 +500,12 @@ function take(msg) {
     if (p.got.size === p.n) {
       parts.delete(id);
       let whole = ""; for (let k = 0; k < p.n; k++) whole += p.got.get(k);
-      try { handle(JSON.parse(whole), time); } catch (e) {}
+      let o = null; try { o = JSON.parse(whole); } catch (e) {}
+      if (o && o.v === 3) await use(o, time);
     }
     return;
   }
-  handle(d, time);
+  // Anything sent in the clear is ignored: the app encrypts every update since version 2.6.
 }
 
 function setLive(on) {
@@ -494,8 +515,16 @@ function setLive(on) {
 
 async function start() {
   if (!valid) { render(); statusEl.textContent = ""; return; }
-  try { const c = localStorage.getItem(KEY); if (c) day = JSON.parse(c); } catch (e) {}
-  try { const c = JSON.parse(localStorage.getItem(PKEY) || "null"); if (c && c.plan) { plan = c.plan; planAt = num(c.at, 0); } } catch (e) {}
+  if (!liveKeyText) {
+    // A link from before version 2.6 has no key, so nothing new can be read with it.
+    try { localStorage.removeItem(KEY); localStorage.removeItem(PKEY); } catch (e) {}
+    old = true; render(); statusEl.textContent = ""; return;
+  }
+  try { liveKey = await crypto.subtle.importKey("raw", b64url(liveKeyText), "AES-GCM", false, ["decrypt"]); }
+  catch (e) { old = true; render(); statusEl.textContent = ""; return; }
+  const fresh = t => Date.now() - num(t, 0) < MAX_AGE;
+  try { const c = JSON.parse(localStorage.getItem(KEY) || "null"); if (c && fresh(c.t)) day = c; else localStorage.removeItem(KEY); } catch (e) {}
+  try { const c = JSON.parse(localStorage.getItem(PKEY) || "null"); if (c && c.plan && fresh(c.at)) { plan = c.plan; planAt = num(c.at, 0); } else localStorage.removeItem(PKEY); } catch (e) {}
   render();
   try {
     const r = await fetch("https://ntfy.sh/" + topic + "/json?poll=1&since=12h", { cache: "no-store" });
@@ -511,13 +540,16 @@ async function start() {
 window.addEventListener("hashchange", () => location.reload());
 
 // ---------- Messages (topic + "-r"). ntfy.sh does not accept posts from other websites,
-// so friends write on ntfy's own page; Joe reads and replies in the app.
-function addMsg(ev) {
+// so friends write on ntfy's own page; the app owner reads and replies in the app.
+async function addMsg(ev) {
   if (!ev || ev.event !== "message" || msgs.has(ev.id) || typeof ev.message !== "string") return false;
   let m = null;
   try {
-    const b = JSON.parse(ev.message);
-    if (b && b.kind === "msg" && typeof b.text === "string") m = { from: String(b.from || "Friend"), text: b.text, joe: b.joe === true };
+    let b = JSON.parse(ev.message);
+    // Only a reply sealed with the link key is from the app owner; anything else is from a friend.
+    const sealed = b && b.v === 3;
+    if (sealed) b = await unseal(b);
+    if (b && b.kind === "msg" && typeof b.text === "string") m = { from: String(b.from || "Friend"), text: b.text, joe: sealed && b.joe === true };
   } catch (e) {
     let from = String(ev.title || ""), text = ev.message.trim();
     const c = text.indexOf(":");
@@ -544,18 +576,18 @@ function drawChat() {
   a.target = "_blank";
   a.rel = "noopener";
   c.append(a);
-  c.append(el("p", "hint", "Opens a simple message page. Start with your name, for example \"Vone: proud of you!\", then tap the arrow to send. Anyone with this link can read messages."));
+  c.append(el("p", "hint", "Opens a simple message page. Start with your name, for example \"Sam: proud of you!\", then tap the arrow to send. Anyone with this link can read messages."));
   app.append(c);
 }
 
 async function startChat() {
   try {
     const r = await fetch("https://ntfy.sh/" + topic + "-r/json?poll=1&since=12h", { cache: "no-store" });
-    for (const line of (await r.text()).split("\n")) { if (line.trim()) { try { addMsg(JSON.parse(line)); } catch (e) {} } }
+    for (const line of (await r.text()).split("\n")) { if (line.trim()) { try { await addMsg(JSON.parse(line)); } catch (e) {} } }
   } catch (e) {}
   if (tab === "today") render();
   const es = new EventSource("https://ntfy.sh/" + topic + "-r/sse");
-  es.onmessage = e => { try { if (addMsg(JSON.parse(e.data)) && tab === "today") render(); } catch (x) {} };
+  es.onmessage = async e => { try { if (await addMsg(JSON.parse(e.data)) && tab === "today") render(); } catch (x) {} };
 }
 start();
 </script>
