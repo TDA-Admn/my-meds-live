@@ -21,7 +21,10 @@
   .bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 10px;
     padding: calc(env(safe-area-inset-top) + 12px) 16px 12px; background: var(--bg); border-bottom: 1px solid var(--alt); }
   .bar b { font-size: 16px; letter-spacing: .2px; }
-  .live { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
+  .lang { margin-left: auto; display: flex; border: 1px solid var(--border); border-radius: 22px; overflow: hidden; }
+  .lang button { min-width: 48px; min-height: 44px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 700; }
+  .lang button.on { background: var(--primary); color: var(--onPrimary); }
+  .live { min-width: 60px; display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
   .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
   .dot.on { background: var(--success); animation: pulse 2s infinite; }
   @keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--success) 60%, transparent); }
@@ -85,7 +88,9 @@
   .pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .pill { font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 12px; background: var(--alt); color: var(--muted); }
   .pill.ok { background: var(--successSoft); color: var(--success); }
-  nav button { padding: 0 2px; }
+  nav button { flex: 1 1 auto; padding: 0 2px; }
+  .bar b, #status { white-space: nowrap; }
+  @media (max-width: 374px) { .bar { gap: 8px; padding-left: 12px; padding-right: 12px; } .bar b { font-size: 15px; } .live { font-size: 12px; gap: 6px; } nav button { font-size: 13px; } .state { white-space: normal; max-width: 84px; } }
   .pin input { width: 100%; min-height: 56px; font: inherit; font-size: 28px; letter-spacing: 12px; text-align: center; border-radius: 12px;
     border: 1px solid var(--border); background: var(--alt); color: var(--ink); }
   .pin .write { width: 100%; border: 0; font: inherit; font-weight: 700; font-size: 16px; }
@@ -95,8 +100,8 @@
 </style>
 </head>
 <body>
-<div class="bar"><b>My Meds</b><div class="live"><div class="dot" id="dot"></div><span id="status">Connecting…</span></div></div>
-<main id="app"><div class="empty">Loading…</div></main>
+<div class="bar"><b>My Meds</b><div class="lang" role="group" aria-label="Language / Idioma"><button type="button" data-lang="en" aria-label="English">EN</button><button type="button" data-lang="es" aria-label="Español">ES</button></div><div class="live"><div class="dot" id="dot"></div><span id="status"></span></div></div>
+<main id="app"><div class="empty" id="loading"></div></main>
 <nav id="nav" hidden><div class="in" id="tabs"></div></nav>
 <script>
 "use strict";
@@ -124,6 +129,59 @@ let pin = "", secret = null, secretFor = "", pinError = "", unlocking = false, m
 const parts = new Map();
 const msgs = new Map();
 
+// ---------- Language. The page's own words are written in both languages, side by side: L(English, Spanish).
+// Words typed by the app owner (medicine names, notes, menus, the health page) are shown as sent.
+const LANG = "mymeds-live:lang";
+let lang = /^es\b/i.test(navigator.language || "") ? "es" : "en";
+try { const c = localStorage.getItem(LANG); if (c === "en" || c === "es") lang = c; } catch (e) {}
+function L(en, es) { return lang === "es" ? es : en; }
+function fmtDate(d, o) { const x = d.toLocaleDateString(L("en-US", "es-MX"), o); return x.charAt(0).toUpperCase() + x.slice(1); }
+function fmtTime(d) { return d.toLocaleTimeString(L("en-US", "es-MX"), { hour: "numeric", minute: "2-digit", hour12: true }); }
+const ES_DAY = { Mon: "lun", Tue: "mar", Wed: "mié", Thu: "jue", Fri: "vie", Sat: "sáb", Sun: "dom" };
+const ES_MONTH = { Jan: "ene", Feb: "feb", Mar: "mar", Apr: "abr", May: "may", Jun: "jun", Jul: "jul", Aug: "ago", Sep: "sep", Oct: "oct", Nov: "nov", Dec: "dic" };
+const ES_WEEKDAY = { Monday: "lunes", Tuesday: "martes", Wednesday: "miércoles", Thursday: "jueves", Friday: "viernes", Saturday: "sábados", Sunday: "domingos" };
+const ES_WORDS = {
+  "Ran out, need to buy": "Se acabó, hay que comprar", "Forgot": "Se le olvidó", "Felt sick": "Se sintió mal", "Doctor said to skip": "Indicación médica de no tomarla",
+  "Breakfast": "Desayuno", "Morning snack": "Colación de la mañana", "Lunch": "Comida", "Afternoon snack": "Colación de la tarde", "Dinner": "Cena",
+  "Eating plan": "Plan de alimentación"
+};
+// The times, dates and fixed phrases the app itself writes; anything else comes back unchanged.
+function when(s) {
+  if (lang !== "es") return s;
+  return s.replace(/\b(\d{1,2}:\d{2}) ([AP])M\b/g, (_, h, x) => h + " " + x.toLowerCase() + ".m.")
+    .replace(/\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{1,2})\b/g, (_, d, m, n) => ES_DAY[d] + " " + n + " " + ES_MONTH[m]);
+}
+function word(s) { return lang === "es" && Object.hasOwn(ES_WORDS, s) ? ES_WORDS[s] : s; }
+function schedule(s) {
+  if (lang !== "es") return s;
+  const m = /^(Every day|Every (\d+) days|Every ([A-Z][a-z]+)|On (.+?)) at (.+?)( · starts .+?)?( · until .+)?$/.exec(s);
+  if (!m || (m[3] && !ES_WEEKDAY[m[3]])) return when(s);
+  const what = m[2] ? "Cada " + m[2] + " días" : m[3] ? "Todos los " + ES_WEEKDAY[m[3]] : m[4] ? "Fechas: " + m[4] : "Todos los días";
+  const one = /^1:/.test(m[5]) ? " a la " : " a las ";
+  return when(what + (m[4] ? "," : "") + one + m[5] + (m[6] || "").replace("starts", "empieza el") + (m[7] || "").replace("until", "hasta el"));
+}
+function logLine(s) {
+  if (lang !== "es") return s;
+  return s.replace(/^(Weight|Blood pressure|Blood sugar|Note): /, (_, k) => ({ "Weight": "Peso", "Blood pressure": "Presión", "Blood sugar": "Azúcar", "Note": "Nota" })[k] + ": ");
+}
+function asWritten(what) { if (lang === "es") app.append(el("p", "sub", what)); }
+let online = null;   // null: still connecting, "" : nothing to connect to
+function drawBar() {
+  document.documentElement.lang = lang;
+  document.title = L("My Meds · Live", "My Meds · En vivo");
+  statusEl.textContent = online === "" ? "" : online === null ? L("Connecting…", "Conectando…") : online ? L("Live", "En vivo") : L("Reconnecting…", "Reconectando…");
+  for (const b of document.querySelectorAll(".lang button")) {
+    const on = b.dataset.lang === lang;
+    b.classList.toggle("on", on); b.setAttribute("aria-pressed", on);
+  }
+}
+for (const b of document.querySelectorAll(".lang button")) b.addEventListener("click", () => {
+  if (b.dataset.lang === lang) return;
+  lang = b.dataset.lang;
+  try { localStorage.setItem(LANG, lang); } catch (e) {}
+  drawBar(); render();
+});
+
 function el(tag, cls, text) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -133,7 +191,7 @@ function el(tag, cls, text) {
 function num(n, d) { n = Number(n); return Number.isFinite(n) && n >= 0 ? Math.round(n) : d; }
 function str(s, n) { return typeof s === "string" ? s.slice(0, n || 20) : ""; }
 function arr(a, n) { return Array.isArray(a) ? a.slice(0, n || 50) : []; }
-function who() { return str(day && day.name, 30) || "your friend"; }
+function who() { return str(day && day.name, 30) || L("your friend", "tu contacto"); }
 function b64(s) { const b = atob(s); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
 function b64url(s) { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; return b64(s); }
 // Opens an encrypted post; null if it is not one, or not sealed with this link's key.
@@ -155,10 +213,10 @@ function applyTheme(th) {
 
 function ago(t) {
   const m = Math.floor((Date.now() - t) / 60000);
-  if (m < 1) return "just now";
-  if (m < 60) return m + " min ago";
+  if (m < 1) return L("just now", "ahora mismo");
+  if (m < 60) return L(m + " min ago", "hace " + m + " min");
   const h = Math.floor(m / 60);
-  return h < 24 ? h + (h === 1 ? " hour ago" : " hours ago") : "over a day ago";
+  return h < 24 ? L(h + (h === 1 ? " hour ago" : " hours ago"), "hace " + h + (h === 1 ? " hora" : " horas")) : L("over a day ago", "hace más de un día");
 }
 
 function card(title, right) {
@@ -175,12 +233,12 @@ function bar(c, part, whole) {
 
 // ---------- Tabs
 function tabList() {
-  const t = [["today", "Today"]];
-  if (plan && plan.food) t.push(["food", "Food"]);
-  if (plan && Array.isArray(plan.meds)) t.push(["meds", "Meds"]);
-  if (plan && Array.isArray(plan.history) && plan.history.length) t.push(["history", "History"]);
-  if (plan && Array.isArray(plan.log)) t.push(["log", "Log"]);
-  if (linkKey) t.push(["health", "Health"]);
+  const t = [["today", L("Today", "Hoy")]];
+  if (plan && plan.food) t.push(["food", L("Food", "Comida")]);
+  if (plan && Array.isArray(plan.meds)) t.push(["meds", L("Meds", "Medicinas")]);
+  if (plan && Array.isArray(plan.history) && plan.history.length) t.push(["history", L("History", "Historial")]);
+  if (plan && Array.isArray(plan.log)) t.push(["log", L("Log", "Registro")]);
+  if (linkKey) t.push(["health", L("Health", "Salud")]);
   return t;
 }
 function drawTabs() {
@@ -199,8 +257,8 @@ function drawTabs() {
 function render() {
   app.replaceChildren();
   drawTabs();
-  if (!valid) { app.append(el("div", "empty", "This link is missing its code. Ask for the link again.")); return; }
-  if (old) { app.append(el("div", "empty", "This link is out of date. The app now uses a new, more private link: ask for it again.")); return; }
+  if (!valid) { app.append(el("div", "empty", L("This link is missing its code. Ask for the link again.", "A este enlace le falta su código. Pide el enlace otra vez."))); return; }
+  if (old) { app.append(el("div", "empty", L("This link is out of date. The app now uses a new, more private link: ask for it again.", "Este enlace ya no sirve. La app ahora usa un enlace nuevo y más privado: pídelo otra vez."))); return; }
   if (day) applyTheme(day.theme);
   if (tab === "food") renderFood();
   else if (tab === "meds") renderMeds();
@@ -211,31 +269,31 @@ function render() {
 }
 
 function renderToday() {
-  if (!day) { app.append(el("div", "empty", "No updates yet. This page updates by itself as soon as there's news.")); drawChat(); return; }
-  if (day.v === 0) { app.append(el("p", "hello", "Latest update")); app.append(el("h1", null, day.line)); app.append(el("p", "sub", "Updated " + ago(day.t))); drawChat(); return; }
+  if (!day) { app.append(el("div", "empty", L("No updates yet. This page updates by itself as soon as there's news.", "Todavía no hay noticias. Esta página se actualiza sola en cuanto las haya."))); drawChat(); return; }
+  if (day.v === 0) { app.append(el("p", "hello", L("Latest update", "Lo más reciente"))); app.append(el("h1", null, day.line)); app.append(el("p", "sub", L("Updated ", "Actualizado ") + ago(day.t))); drawChat(); return; }
   const t = num(day.t, Date.now());
-  const when = new Date(t);
-  app.append(el("p", "hello", who() + "'s day"));
-  app.append(el("h1", null, when.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })));
-  app.append(el("p", "sub", "Updated " + when.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) + " · " + ago(t)));
-  if (new Date().toDateString() !== when.toDateString()) app.append(el("div", "stale", "This is the last update, from " + when.toLocaleDateString("en-US", { weekday: "long" }) + ". Today's will show up here as it comes."));
+  const at = new Date(t);
+  app.append(el("p", "hello", L(who() + "'s day", "El día de " + who())));
+  app.append(el("h1", null, fmtDate(at, { weekday: "long", month: "long", day: "numeric" })));
+  app.append(el("p", "sub", L("Updated ", "Actualizado: ") + fmtTime(at) + " · " + ago(t)));
+  if (new Date().toDateString() !== at.toDateString()) app.append(el("div", "stale", L("This is the last update, from " + fmtDate(at, { weekday: "long" }) + ". Today's will show up here as it comes.", "Esta es la última actualización, del " + fmtDate(at, { weekday: "long" }).toLowerCase() + ". La de hoy aparecerá aquí en cuanto llegue.")));
 
   const doses = arr(day.doses, 30).filter(x => x && typeof x === "object");
   const taken = doses.filter(x => x.state === "taken").length;
   const skipped = doses.filter(x => x.state === "skipped").length;
-  if (doses.length && taken === doses.length) app.append(el("div", "done", "All done for today ✓"));
+  if (doses.length && taken === doses.length) app.append(el("div", "done", L("All done for today ✓", "Todo listo por hoy ✓")));
 
-  const meds = card("Meds", doses.length ? taken + " of " + doses.length + (skipped ? " · " + skipped + " not taken" : "") : "Nothing today");
+  const meds = card(L("Meds", "Medicinas"), doses.length ? taken + L(" of ", " de ") + doses.length + (skipped ? " · " + skipped + L(" not taken", skipped === 1 ? " no tomada" : " no tomadas") : "") : L("Nothing today", "Nada hoy"));
   if (doses.length) {
     bar(meds, taken, doses.length);
     for (const x of doses) {
       const r = el("div", "row");
-      r.append(el("span", "chip", str(x.at)));
+      r.append(el("span", "chip", when(str(x.at))));
       const g = el("div", "grow");
       if (x.name) g.append(el("div", "name", str(x.name, 60)));
-      if (x.state === "skipped" && x.reason) g.append(el("div", "reason", "Why: " + str(x.reason, 120)));
+      if (x.state === "skipped" && x.reason) g.append(el("div", "reason", L("Why: ", "Motivo: ") + word(str(x.reason, 120))));
       r.append(g);
-      const s = x.state === "taken" ? "✓ Taken " + str(x.took) : x.state === "due" ? "Due now" : x.state === "skipped" ? "Not taken" : "Later";
+      const s = x.state === "taken" ? L("✓ Taken ", "✓ Tomada ") + when(str(x.took)) : x.state === "due" ? L("Due now", "Le toca ahora") : x.state === "skipped" ? L("Not taken", "No tomada") : L("Later", "Más tarde");
       r.append(el("span", "state " + (["taken", "due", "skipped"].includes(x.state) ? x.state : "later"), s));
       meds.append(r);
     }
@@ -245,23 +303,23 @@ function renderToday() {
   const list = arr(day.mealList, 12).filter(m => m && typeof m === "object");
   if (Array.isArray(day.meals)) {
     const eaten = num(day.meals[0], 0), total = Math.max(1, num(day.meals[1], 5));
-    const food = card("Meals" + (day.menu ? " · Menu " + num(day.menu, 1) : ""), eaten + " of " + total);
+    const food = card(L("Meals", "Comidas") + (day.menu ? L(" · Menu ", " · Menú ") + num(day.menu, 1) : ""), eaten + L(" of ", " de ") + total);
     bar(food, eaten, total);
     for (const m of list) {
       const r = el("div", "row");
       r.append(el("span", "chip", str(m.time) || "·"));
       const g = el("div", "grow");
-      g.append(el("div", "name", str(m.name, 40)));
+      g.append(el("div", "name", word(str(m.name, 40))));
       if (m.food) g.append(el("div", "small", str(m.food, 300)));
       r.append(g);
-      r.append(el("span", "state " + (m.eaten ? "taken" : "later"), m.eaten ? "✓ Eaten" : ""));
+      r.append(el("span", "state " + (m.eaten ? "taken" : "later"), m.eaten ? L("✓ Eaten", "✓ Comió") : ""));
       food.append(r);
     }
     app.append(food);
   }
   if (Array.isArray(day.water)) {
     const ml = num(day.water[0], 0), goal = Math.max(1, num(day.water[1], 3000)), step = Math.max(1, num(day.water[2], 250));
-    const w = card("Water", ml + " / " + goal + " ml");
+    const w = card(L("Water", "Agua"), ml + " / " + goal + " ml");
     const g = el("div", "glasses"); const n = Math.min(24, Math.round(goal / step)); const full = Math.floor(ml / step);
     g.style.gridTemplateColumns = "repeat(" + n + ", 1fr)";
     for (let i = 0; i < n; i++) g.append(el("div", "glass" + (i < full ? " full" : "")));
@@ -269,21 +327,22 @@ function renderToday() {
     app.append(w);
   }
   drawChat();
-  app.append(el("p", "note", "Private link: only people who have it can see this. " + who() + " chooses what it shows, and it updates by itself."));
+  app.append(el("p", "note", L("Private link: only people who have it can see this. " + who() + " chooses what it shows, and it updates by itself.", "Enlace privado: solo lo ven las personas que lo tienen. " + who() + " elige lo que se muestra, y se actualiza solo.")));
 }
 
 function renderFood() {
   const f = plan.food;
-  app.append(el("p", "hello", who() + "'s eating plan"));
-  app.append(el("h1", null, str(f.title, 60) || "Eating plan"));
-  if (f.start) app.append(el("p", "sub", "Started " + new Date(str(f.start) + "T12:00").toLocaleDateString("en-US", { month: "long", day: "numeric" })));
+  app.append(el("p", "hello", L(who() + "'s eating plan", "La alimentación de " + who())));
+  app.append(el("h1", null, word(str(f.title, 60)) || L("Eating plan", "Plan de alimentación")));
+  if (f.start) app.append(el("p", "sub", L("Started ", "Empezó el ") + new Date(str(f.start) + "T12:00").toLocaleDateString(L("en-US", "es-MX"), { month: "long", day: "numeric" })));
+  asWritten("Los alimentos aparecen como están en la app.");
   const menus = arr(f.menus, 20), slots = arr(f.slots, 12).filter(s => s && typeof s === "object");
   if (menus.length) {
     const today = day && day.menu ? num(day.menu, 1) - 1 : -1;
     if (menuPick < 0 || menuPick >= menus.length) menuPick = today >= 0 && today < menus.length ? today : 0;
     const row = el("div", "menus");
     menus.forEach((_, i) => {
-      const b = el("button", i === menuPick ? "on" : null, "Menu " + (i + 1) + (i === today ? " · today" : ""));
+      const b = el("button", i === menuPick ? "on" : null, L("Menu ", "Menú ") + (i + 1) + (i === today ? L(" · today", " · hoy") : ""));
       b.setAttribute("aria-pressed", i === menuPick);
       b.addEventListener("click", () => { menuPick = i; render(); });
       row.append(b);
@@ -292,12 +351,12 @@ function renderFood() {
     const on = row.querySelector(".on");
     if (on) row.scrollLeft = Math.max(0, on.offsetLeft - row.offsetLeft - 16);
     const m = menus[menuPick] || {};
-    const c = card("Menu " + (menuPick + 1));
+    const c = card(L("Menu ", "Menú ") + (menuPick + 1));
     for (const s of slots) {
       const r = el("div", "row");
       r.append(el("span", "chip", str(s.time) || "·"));
       const g = el("div", "grow");
-      g.append(el("div", "name", str(s.name, 40)));
+      g.append(el("div", "name", word(str(s.name, 40))));
       g.append(el("div", "small", str(m[s.key], 300) || "—"));
       r.append(g);
       c.append(r);
@@ -305,22 +364,22 @@ function renderFood() {
     app.append(c);
   }
   const daily = arr(f.daily, 30).filter(x => typeof x === "string");
-  if (daily.length) { const c = card("Every day"); const ul = el("ul", "list"); daily.forEach(x => ul.append(el("li", null, str(x, 200)))); c.append(ul); app.append(c); }
+  if (daily.length) { const c = card(L("Every day", "Todos los días")); const ul = el("ul", "list"); daily.forEach(x => ul.append(el("li", null, str(x, 200)))); c.append(ul); app.append(c); }
   const rules = arr(f.rules, 30).filter(x => typeof x === "string");
-  if (rules.length) { const c = card("Rules"); const ul = el("ul", "list"); rules.forEach(x => ul.append(el("li", null, str(x, 200)))); c.append(ul); app.append(c); }
+  if (rules.length) { const c = card(L("Rules", "Reglas")); const ul = el("ul", "list"); rules.forEach(x => ul.append(el("li", null, str(x, 200)))); c.append(ul); app.append(c); }
 }
 
 function renderMeds() {
   const meds = arr(plan.meds, 30).filter(m => m && typeof m === "object");
-  app.append(el("p", "hello", who() + "'s medicines"));
-  app.append(el("h1", null, meds.length + (meds.length === 1 ? " medicine" : " medicines")));
-  app.append(el("p", "sub", "What " + who() + " takes and when."));
+  app.append(el("p", "hello", L(who() + "'s medicines", "Las medicinas de " + who())));
+  app.append(el("h1", null, meds.length + (meds.length === 1 ? L(" medicine", " medicina") : L(" medicines", " medicinas"))));
+  app.append(el("p", "sub", L("What " + who() + " takes and when.", "Qué toma " + who() + " y cuándo." + (meds.some(m => m.note) ? " Los nombres y las notas aparecen como están en la app." : ""))));
   for (const m of meds) {
     const c = el("div", "card");
     c.append(el("h3", null, str(m.name, 60)));
-    c.append(el("div", "small", str(m.when, 200)));
+    c.append(el("div", "small", schedule(str(m.when, 200))));
     if (m.note) c.append(el("div", "small", str(m.note, 200)));
-    if (m.left != null) c.append(el("div", "small", "Pills left: " + num(m.left, 0)));
+    if (m.left != null) c.append(el("div", "small", L("Pills left: ", "Pastillas que quedan: ") + num(m.left, 0)));
     app.append(c);
   }
 }
@@ -329,9 +388,9 @@ function renderMeds() {
 const openDays = new Set();
 function renderHistory() {
   const days = arr(plan.history, 31).filter(d => d && typeof d === "object" && /^\d{4}-\d{2}-\d{2}$/.test(d.d || ""));
-  app.append(el("p", "hello", who() + "'s history"));
-  app.append(el("h1", null, "Day by day"));
-  app.append(el("p", "sub", "Tap a day to see the details."));
+  app.append(el("p", "hello", L(who() + "'s history", "El historial de " + who())));
+  app.append(el("h1", null, L("Day by day", "Día por día")));
+  app.append(el("p", "sub", L("Tap a day to see the details.", "Toca un día para ver los detalles.")));
   for (const d of days) {
     const doses = arr(d.doses, 30).filter(x => x && typeof x === "object");
     const taken = doses.filter(x => x.state === "taken").length;
@@ -341,63 +400,63 @@ function renderHistory() {
     const sum = el("summary");
     const date = new Date(d.d + "T12:00");
     const top = el("div", "dayhead");
-    top.append(el("span", "name", date.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })));
+    top.append(el("span", "name", fmtDate(date, { weekday: "short", month: "short", day: "numeric" })));
     const allMeds = doses.length > 0 && taken === doses.length;
     top.append(el("span", "chev", "▾"));
     sum.append(top);
     const pills = el("div", "pills");
-    if (doses.length) pills.append(el("span", "pill " + (allMeds ? "ok" : "no"), "Meds " + taken + "/" + doses.length + (allMeds ? " ✓" : "")));
+    if (doses.length) pills.append(el("span", "pill " + (allMeds ? "ok" : "no"), L("Meds ", "Medicinas ") + taken + "/" + doses.length + (allMeds ? " ✓" : "")));
     let pct = null;
     if (Array.isArray(d.water)) {
       const ml = num(d.water[0], 0), goal = Math.max(1, num(d.water[1], 3000));
       pct = Math.round(100 * ml / goal);
-      pills.append(el("span", "pill " + (ml >= goal ? "ok" : "no"), "Water " + pct + "%" + (ml >= goal ? " ✓" : "")));
+      pills.append(el("span", "pill " + (ml >= goal ? "ok" : "no"), L("Water ", "Agua ") + pct + "%" + (ml >= goal ? " ✓" : "")));
     }
     if (Array.isArray(d.meals)) {
       const e = num(d.meals[0], 0), t = Math.max(1, num(d.meals[1], 5));
-      pills.append(el("span", "pill " + (e >= t ? "ok" : "no"), "Meals " + e + "/" + t + (e >= t ? " ✓" : "")));
+      pills.append(el("span", "pill " + (e >= t ? "ok" : "no"), L("Meals ", "Comidas ") + e + "/" + t + (e >= t ? " ✓" : "")));
     }
     sum.append(pills);
     box.append(sum);
     for (const x of doses) {
       const r = el("div", "row");
-      r.append(el("span", "chip", str(x.at)));
+      r.append(el("span", "chip", when(str(x.at))));
       const g = el("div", "grow");
-      g.append(el("div", "name", str(x.name, 60) || "Dose"));
-      if (x.state === "skipped" && x.reason) g.append(el("div", "reason", "Why: " + str(x.reason, 120)));
+      g.append(el("div", "name", str(x.name, 60) || L("Dose", "Dosis")));
+      if (x.state === "skipped" && x.reason) g.append(el("div", "reason", L("Why: ", "Motivo: ") + word(str(x.reason, 120))));
       r.append(g);
-      const st = x.state === "taken" ? "✓ " + str(x.took) : x.state === "skipped" ? "Not taken" : "Not marked";
+      const st = x.state === "taken" ? "✓ " + when(str(x.took)) : x.state === "skipped" ? L("Not taken", "No tomada") : L("Not marked", "Sin marcar");
       r.append(el("span", "state " + (x.state === "taken" ? "taken" : x.state === "skipped" ? "skipped" : "due"), st));
       box.append(r);
     }
     if (Array.isArray(d.water)) {
       const ml = num(d.water[0], 0), goal = Math.max(1, num(d.water[1], 3000));
       const r = el("div", "row"); const g = el("div", "grow");
-      g.append(el("div", "name", "Water: " + ml + " of " + goal + " ml (" + pct + "%)"));
-      g.append(el("div", "small", ml >= goal ? "Goal reached" : "Goal not reached"));
+      g.append(el("div", "name", L("Water: ", "Agua: ") + ml + L(" of ", " de ") + goal + " ml (" + pct + "%)"));
+      g.append(el("div", "small", ml >= goal ? L("Goal reached", "Meta cumplida") : L("Goal not reached", "Meta no cumplida")));
       const tr = el("div", "track"); const fl = el("div", "fill"); fl.style.width = Math.min(100, pct) + "%"; tr.append(fl); g.append(tr);
       r.append(g); box.append(r);
     }
     if (Array.isArray(d.meals)) {
       const r = el("div", "row"); const g = el("div", "grow");
-      g.append(el("div", "name", "Meals: " + num(d.meals[0], 0) + " of " + num(d.meals[1], 5) + " eaten"));
+      g.append(el("div", "name", L("Meals: ", "Comidas: ") + num(d.meals[0], 0) + L(" of ", " de ") + num(d.meals[1], 5) + L(" eaten", "")));
       r.append(g); box.append(r);
     }
-    if (!doses.length && !Array.isArray(d.water) && !Array.isArray(d.meals)) box.append(el("p", "small", "Nothing planned this day."));
+    if (!doses.length && !Array.isArray(d.water) && !Array.isArray(d.meals)) box.append(el("p", "small", L("Nothing planned this day.", "No había nada programado este día.")));
     app.append(box);
   }
 }
 
 function renderLog() {
   const log = arr(plan.log, 60).filter(e => e && typeof e === "object");
-  app.append(el("p", "hello", who() + "'s health log"));
-  app.append(el("h1", null, "Last 14 days"));
-  if (!log.length) { app.append(el("div", "empty", "Nothing logged yet.")); return; }
+  app.append(el("p", "hello", L(who() + "'s health log", "El registro de salud de " + who())));
+  app.append(el("h1", null, L("Last 14 days", "Últimos 14 días")));
+  if (!log.length) { app.append(el("div", "empty", L("Nothing logged yet.", "Todavía no hay nada registrado."))); return; }
   const c = el("div", "card");
   for (const e of log) {
     const r = el("div", "row");
-    r.append(el("span", "chip", str(e.d)));
-    r.append(el("div", "grow name", str(e.line, 200)));
+    r.append(el("span", "chip", when(str(e.d))));
+    r.append(el("div", "grow name", logLine(str(e.line, 200))));
     c.append(r);
   }
   app.append(c);
@@ -419,32 +478,33 @@ async function unlock(p) {
   // Each wrong PIN makes the next try wait longer (1, 2, 4… seconds, at most a minute).
   if (misses > 0) await new Promise(r => setTimeout(r, Math.min(60000, 1000 * 2 ** (misses - 1))));
   try { secret = await openSecret(p, priv); secretFor = priv.data; pin = p; pinError = ""; misses = 0; }
-  catch (e) { secret = null; misses++; pinError = "That PIN didn't work. Check it with " + who() + "."; }
+  catch (e) { secret = null; misses++; pinError = "wrong"; }
   unlocking = false; render();
 }
 function renderHealth() {
-  app.append(el("p", "hello", who() + "'s health"));
+  app.append(el("p", "hello", L(who() + "'s health", "La salud de " + who())));
   const priv = plan && plan.priv;
-  if (!priv) { app.append(el("h1", null, "Private page")); app.append(el("div", "empty", who() + " isn't sharing this page right now.")); return; }
+  if (!priv) { app.append(el("h1", null, L("Private page", "Página privada"))); app.append(el("div", "empty", L(who() + " isn't sharing this page right now.", who() + " no está compartiendo esta página en este momento."))); return; }
   if (pin && secretFor !== priv.data && !unlocking) { unlock(pin); return; }
   if (!secret || secretFor !== priv.data) {
-    app.append(el("h1", null, "Enter the PIN"));
-    app.append(el("p", "sub", "This page is private. " + who() + " gave you a 4-digit PIN."));
+    app.append(el("h1", null, L("Enter the PIN", "Escribe el PIN")));
+    app.append(el("p", "sub", L("This page is private. " + who() + " gave you a 4-digit PIN.", "Esta página es privada. " + who() + " te dio un PIN de 4 números.")));
     const f = el("form", "card pin");
     const inp = el("input");
     inp.type = "password"; inp.inputMode = "numeric"; inp.autocomplete = "off"; inp.maxLength = 4; inp.pattern = "[0-9]{4}";
-    inp.setAttribute("aria-label", "4-digit PIN"); inp.placeholder = "• • • •";
-    const go = el("button", "write", unlocking ? "Opening…" : "Open");
+    inp.setAttribute("aria-label", L("4-digit PIN", "PIN de 4 números")); inp.placeholder = "• • • •";
+    const go = el("button", "write", unlocking ? L("Opening…", "Abriendo…") : L("Open", "Abrir"));
     go.type = "submit"; go.disabled = unlocking;
     f.append(inp, go);
-    if (pinError) f.append(el("p", "pinerr", pinError));
-    f.addEventListener("submit", e => { e.preventDefault(); if (/^[0-9]{4}$/.test(inp.value)) unlock(inp.value); else { pinError = "The PIN has 4 digits."; render(); } });
+    if (pinError) f.append(el("p", "pinerr", pinError === "short" ? L("The PIN has 4 digits.", "El PIN tiene 4 números.") : L("That PIN didn't work. Check it with " + who() + ".", "Ese PIN no funcionó. Confírmalo con " + who() + ".")));
+    f.addEventListener("submit", e => { e.preventDefault(); if (/^[0-9]{4}$/.test(inp.value)) unlock(inp.value); else { pinError = "short"; render(); } });
     app.append(f);
     if (!unlocking) setTimeout(() => inp.focus(), 0);
     return;
   }
-  app.append(el("h1", null, str(secret.title, 80) || "Health"));
-  if (secret.updated) app.append(el("p", "sub", "Updated " + str(secret.updated, 40)));
+  app.append(el("h1", null, str(secret.title, 80) || L("Health", "Salud")));
+  if (secret.updated) app.append(el("p", "sub", L("Updated ", "Actualizado: ") + str(secret.updated, 40)));
+  asWritten("El texto de abajo está en inglés.");
   for (const sec of arr(secret.sections, 20)) {
     if (!sec || typeof sec !== "object") continue;
     const c = card(str(sec.title, 80));
@@ -458,7 +518,7 @@ function renderHealth() {
     app.append(c);
   }
   if (secret.note) app.append(el("p", "note", str(secret.note, 300)));
-  const lock = el("button", "lockbtn", "Lock this page");
+  const lock = el("button", "lockbtn", L("Lock this page", "Bloquear esta página"));
   lock.addEventListener("click", () => { pin = ""; secret = null; secretFor = ""; render(); });
   app.append(lock);
 }
@@ -510,18 +570,21 @@ async function use(d, time) {
 
 function setLive(on) {
   dot.classList.toggle("on", on);
-  statusEl.textContent = on ? "Live" : "Reconnecting…";
+  online = on;
+  drawBar();
 }
 
 async function start() {
-  if (!valid) { render(); statusEl.textContent = ""; return; }
+  drawBar();
+  document.getElementById("loading").textContent = L("Loading…", "Cargando…");
+  if (!valid) { render(); online = ""; drawBar(); return; }
   if (!liveKeyText) {
     // A link from before version 2.6 has no key, so nothing new can be read with it.
     try { localStorage.removeItem(KEY); localStorage.removeItem(PKEY); } catch (e) {}
-    old = true; render(); statusEl.textContent = ""; return;
+    old = true; render(); online = ""; drawBar(); return;
   }
   try { liveKey = await crypto.subtle.importKey("raw", b64url(liveKeyText), "AES-GCM", false, ["decrypt"]); }
-  catch (e) { old = true; render(); statusEl.textContent = ""; return; }
+  catch (e) { old = true; render(); online = ""; drawBar(); return; }
   const fresh = t => Date.now() - num(t, 0) < MAX_AGE;
   try { const c = JSON.parse(localStorage.getItem(KEY) || "null"); if (c && fresh(c.t)) day = c; else localStorage.removeItem(KEY); } catch (e) {}
   try { const c = JSON.parse(localStorage.getItem(PKEY) || "null"); if (c && c.plan && fresh(c.at)) { plan = c.plan; planAt = num(c.at, 0); } else localStorage.removeItem(PKEY); } catch (e) {}
@@ -549,12 +612,12 @@ async function addMsg(ev) {
     // Only a reply sealed with the link key is from the app owner; anything else is from a friend.
     const sealed = b && b.v === 3;
     if (sealed) b = await unseal(b);
-    if (b && b.kind === "msg" && typeof b.text === "string") m = { from: String(b.from || "Friend"), text: b.text, joe: sealed && b.joe === true };
+    if (b && b.kind === "msg" && typeof b.text === "string") m = { from: String(b.from || ""), text: b.text, joe: sealed && b.joe === true };
   } catch (e) {
     let from = String(ev.title || ""), text = ev.message.trim();
     const c = text.indexOf(":");
     if (!from && c > 0 && c <= 20 && c < text.length - 1) { from = text.slice(0, c).trim(); text = text.slice(c + 1).trim(); }
-    m = { from: from || "Friend", text, joe: false };
+    m = { from: from || "", text, joe: false };
   }
   if (!m || !m.text.trim()) return false;
   msgs.set(ev.id, { t: num(ev.time, 0) * 1000, from: m.from.slice(0, 30), text: m.text.slice(0, 500), joe: m.joe });
@@ -562,21 +625,21 @@ async function addMsg(ev) {
 }
 
 function drawChat() {
-  const c = card("Messages");
+  const c = card(L("Messages", "Mensajes"));
   const all = [...msgs.values()].sort((a, b) => a.t - b.t).slice(-20);
-  if (!all.length) c.append(el("p", "hint", "Send " + who() + " a note of support. It reaches the phone."));
+  if (!all.length) c.append(el("p", "hint", L("Send " + who() + " a note of support. It reaches the phone.", "Mándale a " + who() + " un mensaje de apoyo. Le llega al teléfono.")));
   for (const m of all) {
     const d = el("div", "msg" + (m.joe ? " joe" : ""));
-    d.append(el("div", "who", m.from + " · " + new Date(m.t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })));
+    d.append(el("div", "who", (m.from || L("Friend", "Amigo")) + " · " + fmtTime(new Date(m.t))));
     d.append(el("div", "txt", m.text));
     c.append(d);
   }
-  const a = el("a", "write", "Write to " + who());
+  const a = el("a", "write", L("Write to " + who(), "Escribirle a " + who()));
   a.href = "https://ntfy.sh/" + topic + "-r";
   a.target = "_blank";
   a.rel = "noopener";
   c.append(a);
-  c.append(el("p", "hint", "Opens a simple message page. Start with your name, for example \"Sam: proud of you!\", then tap the arrow to send. Anyone with this link can read messages."));
+  c.append(el("p", "hint", L("Opens a simple message page. Start with your name, for example \"Sam: proud of you!\", then tap the arrow to send. Anyone with this link can read messages.", "Abre una página sencilla para mensajes. Empieza con tu nombre, por ejemplo \"Sam: ¡estoy orgulloso de ti!\", y toca la flecha para enviar. Cualquiera que tenga este enlace puede leer los mensajes.")));
   app.append(c);
 }
 
