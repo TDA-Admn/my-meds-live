@@ -152,6 +152,10 @@ function when(s) {
     .replace(/\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{1,2})\b/g, (_, d, m, n) => ES_DAY[d] + " " + n + " " + ES_MONTH[m]);
 }
 function word(s) { return lang === "es" && Object.hasOwn(ES_WORDS, s) ? ES_WORDS[s] : s; }
+// Spanish for the owner's own words (foods, names, notes) comes inside the encrypted plan, never from this file.
+function spanish(v) { const es = plan && plan.es; return es && typeof es === "object" && typeof v === "string" && Object.hasOwn(es, v) && typeof es[v] === "string" ? es[v] : null; }
+function own(v, n) { return str((lang === "es" && spanish(v)) || v, n); }
+function untold(list) { return list.some(v => typeof v === "string" && v && !spanish(v)); }
 function schedule(s) {
   if (lang !== "es") return s;
   const m = /^(Every day|Every (\d+) days|Every ([A-Z][a-z]+)|On (.+?)) at (.+?)( · starts .+?)?( · until .+)?$/.exec(s);
@@ -290,7 +294,7 @@ function renderToday() {
       const r = el("div", "row");
       r.append(el("span", "chip", when(str(x.at))));
       const g = el("div", "grow");
-      if (x.name) g.append(el("div", "name", str(x.name, 60)));
+      if (x.name) g.append(el("div", "name", own(x.name, 60)));
       if (x.state === "skipped" && x.reason) g.append(el("div", "reason", L("Why: ", "Motivo: ") + word(str(x.reason, 120))));
       r.append(g);
       const s = x.state === "taken" ? L("✓ Taken ", "✓ Tomada ") + when(str(x.took)) : x.state === "due" ? L("Due now", "Le toca ahora") : x.state === "skipped" ? L("Not taken", "No tomada") : L("Later", "Más tarde");
@@ -310,7 +314,7 @@ function renderToday() {
       r.append(el("span", "chip", str(m.time) || "·"));
       const g = el("div", "grow");
       g.append(el("div", "name", word(str(m.name, 40))));
-      if (m.food) g.append(el("div", "small", str(m.food, 300)));
+      if (m.food) g.append(el("div", "small", own(m.food, 300)));
       r.append(g);
       r.append(el("span", "state " + (m.eaten ? "taken" : "later"), m.eaten ? L("✓ Eaten", "✓ Comió") : ""));
       food.append(r);
@@ -335,7 +339,8 @@ function renderFood() {
   app.append(el("p", "hello", L(who() + "'s eating plan", "La alimentación de " + who())));
   app.append(el("h1", null, word(str(f.title, 60)) || L("Eating plan", "Plan de alimentación")));
   if (f.start) app.append(el("p", "sub", L("Started ", "Empezó el ") + new Date(str(f.start) + "T12:00").toLocaleDateString(L("en-US", "es-MX"), { month: "long", day: "numeric" })));
-  asWritten("Los alimentos aparecen como están en la app.");
+  const foods = [...arr(f.daily, 30), ...arr(f.rules, 30), ...arr(f.menus, 20).flatMap(m => Object.values(m || {}))];
+  if (untold(foods)) asWritten("Algunos textos aparecen como están en la app.");
   const menus = arr(f.menus, 20), slots = arr(f.slots, 12).filter(s => s && typeof s === "object");
   if (menus.length) {
     const today = day && day.menu ? num(day.menu, 1) - 1 : -1;
@@ -357,28 +362,28 @@ function renderFood() {
       r.append(el("span", "chip", str(s.time) || "·"));
       const g = el("div", "grow");
       g.append(el("div", "name", word(str(s.name, 40))));
-      g.append(el("div", "small", str(m[s.key], 300) || "—"));
+      g.append(el("div", "small", own(m[s.key], 300) || "—"));
       r.append(g);
       c.append(r);
     }
     app.append(c);
   }
   const daily = arr(f.daily, 30).filter(x => typeof x === "string");
-  if (daily.length) { const c = card(L("Every day", "Todos los días")); const ul = el("ul", "list"); daily.forEach(x => ul.append(el("li", null, str(x, 200)))); c.append(ul); app.append(c); }
+  if (daily.length) { const c = card(L("Every day", "Todos los días")); const ul = el("ul", "list"); daily.forEach(x => ul.append(el("li", null, own(x, 200)))); c.append(ul); app.append(c); }
   const rules = arr(f.rules, 30).filter(x => typeof x === "string");
-  if (rules.length) { const c = card(L("Rules", "Reglas")); const ul = el("ul", "list"); rules.forEach(x => ul.append(el("li", null, str(x, 200)))); c.append(ul); app.append(c); }
+  if (rules.length) { const c = card(L("Rules", "Reglas")); const ul = el("ul", "list"); rules.forEach(x => ul.append(el("li", null, own(x, 200)))); c.append(ul); app.append(c); }
 }
 
 function renderMeds() {
   const meds = arr(plan.meds, 30).filter(m => m && typeof m === "object");
   app.append(el("p", "hello", L(who() + "'s medicines", "Las medicinas de " + who())));
   app.append(el("h1", null, meds.length + (meds.length === 1 ? L(" medicine", " medicina") : L(" medicines", " medicinas"))));
-  app.append(el("p", "sub", L("What " + who() + " takes and when.", "Qué toma " + who() + " y cuándo." + (meds.some(m => m.note) ? " Los nombres y las notas aparecen como están en la app." : ""))));
+  app.append(el("p", "sub", L("What " + who() + " takes and when.", "Qué toma " + who() + " y cuándo." + (untold(meds.map(m => m.note)) ? " Algunas notas aparecen como están en la app." : ""))));
   for (const m of meds) {
     const c = el("div", "card");
-    c.append(el("h3", null, str(m.name, 60)));
+    c.append(el("h3", null, own(m.name, 60)));
     c.append(el("div", "small", schedule(str(m.when, 200))));
-    if (m.note) c.append(el("div", "small", str(m.note, 200)));
+    if (m.note) c.append(el("div", "small", own(m.note, 200)));
     if (m.left != null) c.append(el("div", "small", L("Pills left: ", "Pastillas que quedan: ") + num(m.left, 0)));
     app.append(c);
   }
@@ -422,7 +427,7 @@ function renderHistory() {
       const r = el("div", "row");
       r.append(el("span", "chip", when(str(x.at))));
       const g = el("div", "grow");
-      g.append(el("div", "name", str(x.name, 60) || L("Dose", "Dosis")));
+      g.append(el("div", "name", own(x.name, 60) || L("Dose", "Dosis")));
       if (x.state === "skipped" && x.reason) g.append(el("div", "reason", L("Why: ", "Motivo: ") + word(str(x.reason, 120))));
       r.append(g);
       const st = x.state === "taken" ? "✓ " + when(str(x.took)) : x.state === "skipped" ? L("Not taken", "No tomada") : L("Not marked", "Sin marcar");
